@@ -1,0 +1,11 @@
+{
+  "setup_commands": [
+    "(command -v mamba >/dev/null 2>&1 && mamba create -p ./env python=3.10 -y) || (command -v conda >/dev/null 2>&1 && conda create -p ./env python=3.10 -y) || (echo \"Warning: Neither mamba nor conda found, creating venv instead\" && python3 -m venv ./env)",
+    "(command -v mamba >/dev/null 2>&1 && mamba create -p ./env_py36 python=3.6 -y) || (command -v conda >/dev/null 2>&1 && conda create -p ./env_py36 python=3.6 -y) || (echo \"Warning: Neither mamba nor conda found, skipping Python 3.6 environment\" && exit 1)",
+    "./env/bin/pip install fastmcp==2.14.1 loguru==0.7.3 pandas==2.3.3 numpy==2.2.6 tqdm==4.67.1",
+    "./env_py36/bin/pip install torch==1.7.1 torchvision==0.8.2 transformers==2.5.0 numpy==1.19.5 pandas==1.1.5",
+    "./env_py36/bin/pip install biopython==1.79 scikit-learn==0.24.2 scipy==1.5.4 tensorboard==2.9.0",
+    "cd repo/DNABERT && ../env_py36/bin/pip install --editable . && cd ../..",
+    "./env/bin/pip install --ignore-installed fastmcp"
+  ]
+}
