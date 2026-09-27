@@ -64,49 +64,33 @@ DNABERT MCP provides powerful DNA sequence analysis capabilities through pre-tra
 - Python 3.6 (for DNABERT compatibility)
 - ~8GB disk space for environments and models
 
-### Create Environments
+### Quick Setup
 
-The project requires dual environments: one for the modern MCP server and another for legacy DNABERT compatibility.
+The easiest way to set up the environment is using the provided setup script:
 
 ```bash
-# Navigate to the MCP directory
-cd /home/xux/Desktop/NucleicMCP/NucleicMCP/tool-mcps/dnabert_mcp
-
-# Check if mamba is available (preferred over conda)
-if command -v mamba &> /dev/null; then
-    PKG_MGR="mamba"
-else
-    PKG_MGR="conda"
-fi
-echo "Using package manager: $PKG_MGR"
-
-# Create main environment for MCP server (Python 3.10)
-$PKG_MGR create -p ./env python=3.10 -y
-
-# Create legacy environment for DNABERT (Python 3.6)
-$PKG_MGR create -p ./env_py36 python=3.6 -y
-
-# Activate main environment and install MCP dependencies
-$PKG_MGR activate ./env
-pip install fastmcp==2.14.1 loguru==0.7.3 pandas==2.3.3 numpy==2.2.6 tqdm==4.67.1
-
-# Activate legacy environment and install DNABERT dependencies
-$PKG_MGR activate ./env_py36
-pip install torch==1.7.1 torchvision==0.8.2 transformers==2.5.0 numpy==1.19.5 pandas==1.1.5
-pip install biopython==1.79 scikit-learn==0.24.2 scipy==1.5.4 tensorboard==2.9.0
-
-# Install DNABERT in editable mode
-cd repo/DNABERT && pip install --editable .
-cd ../..
+cd dnabert_mcp
+bash quick_setup.sh
 ```
 
-### Verify Installation
-```bash
-# Test main environment
-$PKG_MGR run -p ./env python -c "import fastmcp; print('✅ Main environment working')"
+This will automatically create both the MCP environment and the legacy DNABERT environment.
 
-# Test legacy environment
-$PKG_MGR run -p ./env_py36 python -c "import torch; print('✅ Legacy environment working')"
+### Manual Installation (Alternative)
+
+If you prefer manual installation:
+
+```bash
+# Main environment for MCP server
+mamba create -p ./env python=3.10 -y
+mamba activate ./env
+pip install fastmcp loguru pandas numpy tqdm
+
+# Legacy DNABERT environment
+mamba create -p ./env_py36 python=3.6 -y
+mamba activate ./env_py36
+pip install torch==1.7.1 torchvision==0.8.2 transformers==2.5.0
+pip install biopython scikit-learn scipy tensorboard
+cd repo/DNABERT && pip install --editable . && cd ../..
 ```
 
 ---
