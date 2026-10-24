@@ -74,6 +74,8 @@ bash quick_setup.sh
 ```
 
 This will automatically create both the MCP environment and the legacy DNABERT environment.
+The setup pins the DNABERT source commit and dependency versions, and clones
+the missing `repo/DNABERT` checkout if necessary.
 
 ### Manual Installation (Alternative)
 
@@ -83,14 +85,15 @@ If you prefer manual installation:
 # Main environment for MCP server
 mamba create -p ./env python=3.10 -y
 mamba activate ./env
-pip install fastmcp loguru pandas numpy tqdm
+pip install -r requirements-main.txt
 
 # Legacy DNABERT environment
-mamba create -p ./env_py36 python=3.6 -y
+mamba create -p ./env_py36 python=3.6.15 -y
 mamba activate ./env_py36
-pip install torch==1.7.1 torchvision==0.8.2 transformers==2.5.0
-pip install biopython scikit-learn scipy tensorboard
-cd repo/DNABERT && pip install --editable . && cd ../..
+pip install -r requirements-py36.txt
+git clone https://github.com/jerryji1993/DNABERT.git repo/DNABERT
+git -C repo/DNABERT checkout b6da04ec9a7d4e53efe5b33a6ce1a21c0e7ac413
+pip install --editable repo/DNABERT
 ```
 
 ---
@@ -159,6 +162,7 @@ mamba run -p ./env_py36 python scripts/dna_embedding_v2.py \
 **Additional Parameters:**
 - `--estimate-memory`: Only estimate memory usage without processing
 - `--validate-sequences`: Validate DNA sequences before processing (default: True)
+- `--no-validate-sequences`: Explicitly disable nucleotide validation
 
 ---
 
@@ -196,6 +200,24 @@ Add to `~/.claude/settings.json`:
   }
 }
 ```
+
+### Runtime Paths
+
+The server invokes the legacy embedding scripts with an absolute Python 3.6
+interpreter:
+
+- default: `./env_py36/bin/python`
+- override: `DNABERT_MCP_PY36=/absolute/path/to/env_py36/bin/python`
+
+Output directories must not exist and must be below the project root or one of
+the roots in `DNABERT_MCP_OUTPUT_ROOTS` (use the platform path separator):
+
+```bash
+export DNABERT_MCP_OUTPUT_ROOTS=/data1024/macromnex/evidence/dnabert_mcp
+export DNABERT_MCP_JOBS_DIR=/data1024/macromnex/tmp/dnabert_mcp/jobs
+```
+
+The server never writes into an existing output directory.
 
 ---
 
@@ -303,7 +325,7 @@ These tools return results immediately (< 10 minutes):
 
 **Parameters for both:**
 - `input_file` (required): Path to TSV file with 'sequence' column
-- `output_file` (optional): Output directory for results
+- `output_file` (optional): New output directory for results
 - `batch_size` (default: 32): Processing batch size
 - `pooling` (default: "cls"): Pooling strategy ("cls", "mean", "max")
 - `kmer` (default: 6): K-mer size (3, 4, 5, 6)
@@ -311,8 +333,8 @@ These tools return results immediately (< 10 minutes):
 - `device` (default: "auto"): Computation device
 
 **Additional v2 Parameters:**
-- `estimate_memory` (default: False): Only estimate memory usage
-- `validate_sequences` (default: True): Validate DNA sequences
+- `validate_sequences` (default: True): Reject invalid/empty sequences; set false only for explicit exploratory use
+- `estimate_memory` (default: False): Estimate without loading the model
 
 ### Long-Running Tasks (Submit API)
 
@@ -326,6 +348,7 @@ These tools return a job_id for tracking (> 10 minutes):
 
 **Additional Submit Parameters:**
 - `output_dir` (optional): Directory to save all outputs
+- `output_dir` must not exist and must be inside a configured output root
 - `job_name` (optional): Custom name for tracking
 - `input_files` (batch only): List of input files
 
@@ -505,30 +528,7 @@ Complete configuration for DNA embedding extraction:
   },
 
   "output": {
-    "save_format": "npy",
-    "include_attention": true
-  },
-
-  "examples": {
-    "small_dataset": {
-      "input": "examples/data/ft/6/dev.tsv",
-      "description": "1000 sequences for testing",
-      "batch_size": 2
-    },
-    "large_dataset": {
-      "input": "examples/data/ft/6/train.tsv",
-      "description": "32366 sequences for production",
-      "batch_size": 8
-    }
-  },
-
-  "performance": {
-    "cpu_batch_size": 4,
-    "gpu_batch_size": 32,
-    "memory_efficient": {
-      "batch_size": 2,
-      "max_seq_length": 100
-    }
+    "save_format": "npy"
   }
 }
 ```
@@ -537,7 +537,7 @@ Complete configuration for DNA embedding extraction:
 - `model.kmer`: K-mer size (3, 4, 5, 6) - must match pre-trained model
 - `processing.batch_size`: Number of sequences processed simultaneously
 - `processing.pooling`: Embedding aggregation strategy
-- `performance.*`: Hardware-optimized settings
+- `output.save_format`: `npy` or `csv`
 
 ---
 
@@ -627,7 +627,10 @@ Use get_job_log with job_id "<job_id>" and tail 50 to see detailed error informa
 **Problem:** DNABERT model not found
 ```bash
 # Download pre-trained model
-python download_model.py
+mamba run -p ./env_py36 python download_model.py
+
+# Optional mirror (checksum verification is mandatory)
+HF_ENDPOINT=https://hf-mirror.com mamba run -p ./env_py36 python download_model.py
 
 # Verify model path in config
 grep model_path configs/dna_embedding_config.json

@@ -1,37 +1,54 @@
-#!/bin/bash
-# Quick setup script for DNABERT MCP
-# DNA sequence analysis using original DNABERT
+#!/usr/bin/env bash
+# Reproducible setup for the DNABERT MCP environments.
+set -euo pipefail
 
-set -e
-cd "$(dirname "$0")"
+ROOT="$(cd "$(dirname "$0")" && pwd -P)"
+cd "$ROOT"
 
-echo "Setting up DNABERT MCP..."
+DNABERT_REPO_URL="${DNABERT_REPO_URL:-https://github.com/jerryji1993/DNABERT.git}"
+DNABERT_COMMIT="${DNABERT_COMMIT:-b6da04ec9a7d4e53efe5b33a6ce1a21c0e7ac413}"
 
-# Create main conda/mamba environment with Python 3.10
-(command -v mamba >/dev/null 2>&1 && mamba create -p ./env python=3.10 -y) || \
-(command -v conda >/dev/null 2>&1 && conda create -p ./env python=3.10 -y) || \
-(echo "Warning: Neither mamba nor conda found, creating venv instead" && python3 -m venv ./env)
+echo "Setting up DNABERT MCP in $ROOT"
 
-# Create Python 3.6 environment for DNABERT (requires mamba/conda)
-(command -v mamba >/dev/null 2>&1 && mamba create -p ./env_py36 python=3.6 -y) || \
-(command -v conda >/dev/null 2>&1 && conda create -p ./env_py36 python=3.6 -y) || \
-(echo "Warning: Neither mamba nor conda found, skipping Python 3.6 environment" && exit 1)
-
-# Install main environment dependencies
-./env/bin/pip install fastmcp==2.14.1 loguru==0.7.3 pandas==2.3.3 numpy==2.2.6 tqdm==4.67.1
-
-# Install Python 3.6 environment dependencies
-./env_py36/bin/pip install torch==1.7.1 torchvision==0.8.2 transformers==2.5.0 numpy==1.19.5 pandas==1.1.5
-./env_py36/bin/pip install biopython==1.79 scikit-learn==0.24.2 scipy==1.5.4 tensorboard==2.9.0
-
-# Install DNABERT package
-if [ -d repo/DNABERT ]; then
-    cd repo/DNABERT && ../env_py36/bin/pip install --editable . && cd ../..
+if command -v mamba >/dev/null 2>&1; then
+    MANAGER=(mamba)
+elif command -v conda >/dev/null 2>&1; then
+    MANAGER=(conda)
+else
+    MANAGER=()
 fi
 
-# Ensure fastmcp is installed
-./env/bin/pip install --ignore-installed fastmcp
+if [ -x "$ROOT/env/bin/python" ]; then
+    echo "Reusing Python 3.10 environment"
+elif [ "${#MANAGER[@]}" -gt 0 ]; then
+    "${MANAGER[@]}" create -p "$ROOT/env" python=3.10 -y
+else
+    echo "Neither mamba nor conda found; creating a Python 3.10 venv" >&2
+    python3 -m venv "$ROOT/env"
+fi
 
-echo "Setup complete for DNABERT MCP!"
-echo "To activate main env: conda activate ./env"
-echo "To activate DNABERT env: conda activate ./env_py36"
+if [ -x "$ROOT/env_py36/bin/python" ]; then
+    echo "Reusing Python 3.6 environment"
+elif [ "${#MANAGER[@]}" -gt 0 ]; then
+    "${MANAGER[@]}" create -p "$ROOT/env_py36" python=3.6.15 -y
+else
+    echo "Python 3.6 requires mamba or conda" >&2
+    exit 1
+fi
+
+if [ ! -d "$ROOT/repo/DNABERT" ]; then
+    mkdir -p "$ROOT/repo"
+    git clone "$DNABERT_REPO_URL" "$ROOT/repo/DNABERT"
+fi
+git -C repo/DNABERT checkout "$DNABERT_COMMIT"
+
+"$ROOT/env/bin/pip" install --requirement "$ROOT/requirements-main.txt"
+"$ROOT/env_py36/bin/pip" install --requirement "$ROOT/requirements-py36.txt"
+"$ROOT/env_py36/bin/pip" install --editable "$ROOT/repo/DNABERT"
+
+"$ROOT/env/bin/pip" check
+"$ROOT/env_py36/bin/pip" check
+
+echo "Setup complete for DNABERT MCP"
+echo "MCP environment: $ROOT/env"
+echo "DNABERT environment: $ROOT/env_py36"

@@ -48,6 +48,12 @@ def load_tsv_sequences(file_path: Union[str, Path]) -> pd.DataFrame:
         if 'sequence' not in data.columns:
             raise ValueError("TSV file must have 'sequence' column")
 
+        if data['sequence'].isna().any():
+            rows = (data.index[data['sequence'].isna()] + 2).tolist()
+            raise ValueError(f"Missing sequence values at TSV rows: {rows[:10]}")
+
+        data['sequence'] = data['sequence'].astype(str)
+
         # Create label column if missing (default to 0)
         if 'label' not in data.columns:
             data['label'] = 0
@@ -134,7 +140,13 @@ def save_embeddings(embeddings: np.ndarray, metadata: pd.DataFrame,
         Dict mapping output type to file path
     """
     output_dir = Path(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
+    if output_dir.exists():
+        if not output_dir.is_dir():
+            raise FileExistsError(f"Output path is not a directory: {output_dir}")
+        if any(output_dir.iterdir()):
+            raise FileExistsError(f"Output directory is not empty: {output_dir}")
+    else:
+        output_dir.mkdir(parents=True)
 
     saved_files = {}
 

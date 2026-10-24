@@ -169,8 +169,6 @@ def extract_embeddings(model, tokenizer, sequences, args, device):
     """Extract embeddings from sequences."""
 
     embeddings = []
-    attention_weights = []
-
     logger.info(f"Extracting embeddings for {len(sequences)} sequences...")
 
     # Process in batches
@@ -239,62 +237,58 @@ def extract_embeddings(model, tokenizer, sequences, args, device):
 
             embeddings.append(batch_embeddings.cpu().numpy())
 
-            # For old transformers, attention weights are not directly available
-            # Create dummy attention weights for compatibility
-            dummy_attention = torch.zeros((batch_embeddings.shape[0], 12, args.max_seq_length, args.max_seq_length))
-            attention_weights.append(dummy_attention.cpu().numpy())
-
         # Progress update
         if (i // args.batch_size + 1) % 10 == 0:
             logger.info(f"Processed {i + len(batch_seqs)}/{len(sequences)} sequences")
 
     # Concatenate all embeddings
     all_embeddings = np.vstack(embeddings)
-    all_attention = np.vstack(attention_weights)
 
     logger.info(f"Extracted embeddings with shape: {all_embeddings.shape}")
-    logger.info(f"Extracted attention weights with shape: {all_attention.shape}")
 
-    return all_embeddings, all_attention
+    return all_embeddings, None
 
 def save_embeddings(embeddings, attention_weights, data, args):
     """Save embeddings and related data."""
 
-    # Create output directory
-    os.makedirs(args.output_dir, exist_ok=True)
+    output_dir = Path(args.output_dir)
+    if output_dir.exists():
+        if not output_dir.is_dir():
+            raise FileExistsError(f"Output path is not a directory: {output_dir}")
+        if any(output_dir.iterdir()):
+            raise FileExistsError(f"Output directory is not empty: {output_dir}")
+    else:
+        output_dir.mkdir(parents=True)
 
     # Save embeddings
     if args.save_format == 'npy':
-        emb_file = os.path.join(args.output_dir, "embeddings.npy")
+        emb_file = os.path.join(output_dir, "embeddings.npy")
         np.save(emb_file, embeddings)
         logger.info(f"Embeddings saved to: {emb_file}")
     elif args.save_format == 'csv':
-        emb_file = os.path.join(args.output_dir, "embeddings.csv")
+        emb_file = os.path.join(output_dir, "embeddings.csv")
         emb_df = pd.DataFrame(embeddings)
         emb_df.to_csv(emb_file, index=False)
         logger.info(f"Embeddings saved to: {emb_file}")
 
-    # Save attention weights
-    att_file = os.path.join(args.output_dir, "attention_weights.npy")
-    np.save(att_file, attention_weights)
-    logger.info(f"Attention weights saved to: {att_file}")
-
     # Save sequence metadata
     metadata = data.copy()
     metadata['embedding_index'] = range(len(metadata))
-    metadata_file = os.path.join(args.output_dir, "sequence_metadata.csv")
+    metadata_file = os.path.join(output_dir, "sequence_metadata.csv")
     metadata.to_csv(metadata_file, index=False)
     logger.info(f"Sequence metadata saved to: {metadata_file}")
 
     # Save extraction parameters
-    params_file = os.path.join(args.output_dir, "extraction_params.txt")
+    params_file = os.path.join(output_dir, "extraction_params.txt")
     with open(params_file, 'w') as f:
         f.write("DNABERT Embedding Extraction Parameters\n")
         f.write("=" * 40 + "\n\n")
         for key, value in vars(args).items():
             f.write(f"{key}: {value}\n")
         f.write(f"\nEmbedding shape: {embeddings.shape}\n")
-        f.write(f"Attention shape: {attention_weights.shape}\n")
+        f.write(
+            "Attention: unavailable (legacy transformers model returns no attention)\n"
+        )
 
     logger.info(f"Parameters saved to: {params_file}")
 

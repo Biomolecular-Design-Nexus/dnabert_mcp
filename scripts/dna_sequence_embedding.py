@@ -27,6 +27,10 @@ import numpy as np
 import pandas as pd
 import torch
 
+from lib.config import load_embedding_config
+from lib.dna_utils import prepare_sequences_for_dnabert
+from lib.model_utils import validate_model_config
+
 # ==============================================================================
 # Configuration (extracted from use case)
 # ==============================================================================
@@ -71,6 +75,11 @@ def load_tsv_sequences(file_path: Path) -> pd.DataFrame:
         if 'sequence' not in data.columns:
             raise ValueError("TSV file must have 'sequence' column")
 
+        if data['sequence'].isna().any():
+            rows = (data.index[data['sequence'].isna()] + 2).tolist()
+            raise ValueError(f"Missing sequence values at TSV rows: {rows[:10]}")
+        data['sequence'] = data['sequence'].astype(str)
+
         # Create label column if missing (default to 0)
         if 'label' not in data.columns:
             data['label'] = 0
@@ -91,7 +100,13 @@ def save_results(embeddings: np.ndarray, metadata: pd.DataFrame,
                 attention_weights: Optional[np.ndarray] = None) -> Dict[str, str]:
     """Save embeddings and metadata. Simplified from repo."""
     output_dir = Path(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
+    if output_dir.exists():
+        if not output_dir.is_dir():
+            raise FileExistsError(f"Output path is not a directory: {output_dir}")
+        if any(output_dir.iterdir()):
+            raise FileExistsError(f"Output directory is not empty: {output_dir}")
+    else:
+        output_dir.mkdir(parents=True)
 
     saved_files = {}
 
@@ -224,6 +239,7 @@ def run_dna_embedding(
     # Setup configuration
     input_file = Path(input_file)
     final_config = {**DEFAULT_CONFIG, **(config or {}), **kwargs}
+    final_config = validate_model_config(final_config)
 
     if not input_file.exists():
         raise FileNotFoundError(f"Input file not found: {input_file}")
@@ -245,8 +261,14 @@ def run_dna_embedding(
 
     # Extract embeddings
     print("Extracting embeddings...")
+    prepared_sequences = prepare_sequences_for_dnabert(
+        data['sequence'].tolist(),
+        kmer=final_config["kmer"],
+        max_length=final_config["max_seq_length"],
+        validate=True
+    )
     embeddings, attention_weights = extract_embeddings_batch(
-        model, tokenizer, data['sequence'].tolist(), final_config, device
+        model, tokenizer, prepared_sequences, final_config, device
     )
 
     # Save results if output path provided
@@ -271,7 +293,6 @@ def extract_embeddings_batch(
     """Extract embeddings from sequences in batches."""
 
     embeddings_list = []
-    attention_list = []
     batch_size = config["batch_size"]
 
     print(f"Processing {len(sequences)} sequences in batches of {batch_size}...")
@@ -279,18 +300,11 @@ def extract_embeddings_batch(
     for i in range(0, len(sequences), batch_size):
         batch_sequences = sequences[i:i + batch_size]
 
-        # Convert to k-mer format if needed
-        kmer_sequences = []
-        for seq in batch_sequences:
-            if ' ' not in seq:  # Not already k-mer format
-                seq = seq2kmer(seq, config["kmer"])
-            kmer_sequences.append(seq)
-
         # Tokenize batch (handle old transformers compatibility)
         batch_inputs = []
-        for seq in kmer_sequences:
+        for seq in batch_sequences:
             if not seq:  # Skip empty sequences
-                continue
+                raise ValueError("Encountered an empty prepared sequence")
             encoded = tokenizer.encode_plus(
                 seq,
                 add_special_tokens=True,
@@ -322,19 +336,20 @@ def extract_embeddings_batch(
             if config["pooling"] == 'cls':
                 batch_embeddings = hidden_states[:, 0, :]  # [CLS] token
             elif config["pooling"] == 'mean':
-                batch_embeddings = hidden_states.mean(dim=1)
+                mask = attention_mask.unsqueeze(-1).expand_as(hidden_states).float()
+                batch_embeddings = (hidden_states * mask).sum(dim=1) / mask.sum(
+                    dim=1
+                ).clamp(min=1e-9)
             elif config["pooling"] == 'max':
-                batch_embeddings = hidden_states.max(dim=1)[0]
+                mask = attention_mask.unsqueeze(-1).expand_as(hidden_states)
+                masked_hidden = hidden_states.masked_fill(
+                    mask == 0, -float("inf")
+                )
+                batch_embeddings = masked_hidden.max(dim=1)[0]
             else:
                 batch_embeddings = hidden_states[:, 0, :]  # Default to CLS
 
             embeddings_list.append(batch_embeddings.cpu().numpy())
-
-            # Create dummy attention weights for compatibility
-            dummy_attention = torch.zeros(
-                (batch_embeddings.shape[0], 12, config["max_seq_length"], config["max_seq_length"])
-            )
-            attention_list.append(dummy_attention.numpy())
 
         # Progress update
         processed = i + len(batch_sequences)
@@ -343,10 +358,9 @@ def extract_embeddings_batch(
 
     # Concatenate results
     all_embeddings = np.vstack(embeddings_list)
-    all_attention = np.vstack(attention_list)
 
     print(f"Extracted embeddings: {all_embeddings.shape}")
-    return all_embeddings, all_attention
+    return all_embeddings, None
 
 # ==============================================================================
 # CLI Interface
@@ -390,8 +404,7 @@ def main():
     # Load config file if provided
     config = {}
     if args.config:
-        with open(args.config) as f:
-            config = json.load(f)
+        config = load_embedding_config(args.config)
 
     # Override with command line arguments
     cli_config = {}

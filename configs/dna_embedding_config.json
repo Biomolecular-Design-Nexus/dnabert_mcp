@@ -15,29 +15,6 @@
   },
 
   "output": {
-    "save_format": "npy",
-    "include_attention": true
-  },
-
-  "examples": {
-    "small_dataset": {
-      "input": "examples/data/ft/6/dev.tsv",
-      "description": "1000 sequences for testing",
-      "batch_size": 2
-    },
-    "large_dataset": {
-      "input": "examples/data/ft/6/train.tsv",
-      "description": "32366 sequences for production",
-      "batch_size": 8
-    }
-  },
-
-  "performance": {
-    "cpu_batch_size": 4,
-    "gpu_batch_size": 32,
-    "memory_efficient": {
-      "batch_size": 2,
-      "max_seq_length": 100
-    }
+    "save_format": "npy"
   }
 }

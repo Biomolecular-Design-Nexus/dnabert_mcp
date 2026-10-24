@@ -35,9 +35,11 @@ run_dna_embedding(input_file, output_file=None, config=None, **kwargs)
 
 **Outputs**:
 - `embeddings.npy`: Sequence embeddings [N × 768]
-- `attention_weights.npy`: Attention matrices [N × 12 × L × L]
 - `sequence_metadata.csv`: Sequence information with embedding indices
 - `extraction_params.json`: Configuration and execution metadata
+
+Legacy transformers does not expose validated attention weights, so the
+embedding scripts do not write placeholder attention files.
 
 **Example Usage**:
 ```bash
@@ -127,8 +129,7 @@ Example configuration for DNA embedding:
     "pooling": "cls"
   },
   "output": {
-    "save_format": "npy",
-    "include_attention": true
+    "save_format": "npy"
   }
 }
 ```
@@ -305,7 +306,7 @@ python test_dnabert_env.py
 
 ### Environment Details
 - **Python**: 3.6.15
-- **PyTorch**: 1.7.1 (with ROCm support)
+- **PyTorch**: 1.7.1 (CUDA 10.2 wheel in `requirements-py36.txt`)
 - **Transformers**: 2.5.0 (DNABERT custom version)
 - **Location**: `./env_py36/`
 

@@ -26,8 +26,9 @@ SCRIPT_DIR = Path(__file__).parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 # Shared library imports
+from lib.config import load_embedding_config
 from lib.io import load_tsv_sequences, load_fasta, save_embeddings
-from lib.dna_utils import seq2kmer, prepare_sequences_for_dnabert, validate_dna_sequence, is_kmer_format
+from lib.dna_utils import prepare_sequences_for_dnabert
 from lib.model_utils import get_device, load_dnabert_model, validate_model_config, estimate_memory_usage
 
 # Essential packages
@@ -44,6 +45,7 @@ DEFAULT_CONFIG = {
     "pooling": "cls",
     "device": "auto",
     "save_format": "npy",
+    "validate_sequences": True,
 }
 
 # Model paths (relative to MCP root)
@@ -97,13 +99,9 @@ def run_dna_embedding_v2(
     prepared_sequences = prepare_sequences_for_dnabert(
         sequences,
         kmer=final_config["kmer"],
-        max_length=final_config["max_seq_length"]
+        max_length=final_config["max_seq_length"],
+        validate=final_config.get("validate_sequences", True)
     )
-
-    # Load model
-    print("Loading DNABERT model...")
-    model_path = Path(final_config.get("model_path", DEFAULT_MODEL_PATH))
-    model, tokenizer = load_dnabert_model(model_path, final_config, device)
 
     # Memory estimation
     memory_est = estimate_memory_usage(
@@ -113,6 +111,21 @@ def run_dna_embedding_v2(
     )
     print(f"Estimated memory usage: {memory_est['batch_memory_mb']:.1f} MB per batch, "
           f"{memory_est['total_output_mb']:.1f} MB total output")
+
+    if final_config.get("estimate_memory"):
+        return {
+            "memory_estimates": memory_est,
+            "memory_stats": memory_est,
+            "metadata": data,
+            "output_files": {},
+            "config": final_config,
+            "num_sequences": len(data)
+        }
+
+    # Load model
+    print("Loading DNABERT model...")
+    model_path = Path(final_config.get("model_path", DEFAULT_MODEL_PATH))
+    model, tokenizer = load_dnabert_model(model_path, final_config, device)
 
     # Extract embeddings
     print("Extracting embeddings...")
@@ -149,112 +162,73 @@ def extract_embeddings_optimized(
     """Extract embeddings with optimized batching and memory management."""
 
     embeddings_list = []
-    attention_list = []
     batch_size = config["batch_size"]
-    max_seq_length = config["max_seq_length"]
 
     print(f"Processing {len(sequences)} sequences in batches of {batch_size}...")
 
-    # Filter out empty sequences
-    valid_sequences = [(i, seq) for i, seq in enumerate(sequences) if seq.strip()]
-    if len(valid_sequences) < len(sequences):
-        print(f"Filtered out {len(sequences) - len(valid_sequences)} empty sequences")
-
     # Process in batches
-    for batch_start in range(0, len(valid_sequences), batch_size):
-        batch_end = min(batch_start + batch_size, len(valid_sequences))
-        batch_data = valid_sequences[batch_start:batch_end]
-
-        if not batch_data:
-            continue
-
-        # Prepare batch
-        batch_sequences = [seq for _, seq in batch_data]
+    for batch_start in range(0, len(sequences), batch_size):
+        batch_end = min(batch_start + batch_size, len(sequences))
         batch_embeddings = process_sequence_batch(
-            model, tokenizer, batch_sequences, config, device
+            model, tokenizer, sequences[batch_start:batch_end], config, device
         )
-
-        if batch_embeddings is not None:
-            embeddings_list.append(batch_embeddings["embeddings"])
-            attention_list.append(batch_embeddings["attention"])
+        embeddings_list.append(batch_embeddings)
 
         # Progress update
         processed = batch_end
-        if processed % (10 * batch_size) == 0 or processed >= len(valid_sequences):
-            print(f"Processed {processed}/{len(valid_sequences)} sequences")
+        if processed % (10 * batch_size) == 0 or processed >= len(sequences):
+            print(f"Processed {processed}/{len(sequences)} sequences")
 
     # Concatenate results
-    if embeddings_list:
-        all_embeddings = np.vstack(embeddings_list)
-        all_attention = np.vstack(attention_list)
-    else:
-        # No valid sequences
-        all_embeddings = np.zeros((0, 768))  # Empty array with correct shape
-        all_attention = np.zeros((0, 12, max_seq_length, max_seq_length))
+    if not embeddings_list:
+        raise ValueError("No embeddings were produced")
+    all_embeddings = np.vstack(embeddings_list)
+    if all_embeddings.shape[0] != len(sequences):
+        raise RuntimeError(
+            f"Embedding row count {all_embeddings.shape[0]} does not match "
+            f"input row count {len(sequences)}"
+        )
 
     print(f"Final embeddings shape: {all_embeddings.shape}")
-    return all_embeddings, all_attention
+    return all_embeddings, None
 
 
 def process_sequence_batch(
     model, tokenizer, sequences: List[str], config: Dict[str, Any], device: torch.device
-) -> Optional[Dict[str, np.ndarray]]:
+) -> np.ndarray:
     """Process a single batch of sequences."""
 
-    try:
-        # Tokenize sequences
-        batch_inputs = []
-        for seq in sequences:
-            # Ensure sequence is in k-mer format
-            if not is_kmer_format(seq):
-                seq = seq2kmer(seq, config["kmer"])
+    batch_inputs = []
+    for seq in sequences:
+        if not seq:
+            raise ValueError("Encountered an empty prepared sequence")
+        encoded = tokenizer.encode_plus(
+            seq,
+            add_special_tokens=True,
+            max_length=config["max_seq_length"],
+            padding='max_length',
+            truncation=True,
+            return_tensors="pt"
+        )
+        batch_inputs.append(encoded)
 
-            if not seq:  # Skip empty sequences
-                continue
+    if not batch_inputs:
+        raise ValueError("Encountered an empty batch")
 
-            encoded = tokenizer.encode_plus(
-                seq,
-                add_special_tokens=True,
-                max_length=config["max_seq_length"],
-                padding='max_length',
-                truncation=True,
-                return_tensors="pt"
-            )
-            batch_inputs.append(encoded)
+    input_ids = torch.cat([inp['input_ids'] for inp in batch_inputs], dim=0).to(device)
+    attention_mask = torch.cat([inp['attention_mask'] for inp in batch_inputs], dim=0).to(device)
 
-        if not batch_inputs:
-            return None
+    with torch.no_grad():
+        outputs = model(input_ids=input_ids, attention_mask=attention_mask)
+        if hasattr(outputs, 'last_hidden_state'):
+            hidden_states = outputs.last_hidden_state
+        else:
+            hidden_states = outputs[0]
+        batch_embeddings = apply_pooling(
+            hidden_states, config["pooling"], attention_mask
+        )
 
-        # Stack tensors
-        input_ids = torch.cat([inp['input_ids'] for inp in batch_inputs], dim=0).to(device)
-        attention_mask = torch.cat([inp['attention_mask'] for inp in batch_inputs], dim=0).to(device)
-
-        # Model inference
-        with torch.no_grad():
-            outputs = model(input_ids=input_ids, attention_mask=attention_mask)
-
-            # Extract hidden states
-            if hasattr(outputs, 'last_hidden_state'):
-                hidden_states = outputs.last_hidden_state
-            else:
-                hidden_states = outputs[0]  # Compatibility with old transformers
-
-            # Apply pooling
-            batch_embeddings = apply_pooling(hidden_states, config["pooling"], attention_mask)
-
-            # Create attention weights (dummy for compatibility)
-            batch_attention = torch.zeros(
-                (batch_embeddings.shape[0], 12, config["max_seq_length"], config["max_seq_length"])
-            )
-
-            return {
-                "embeddings": batch_embeddings.cpu().numpy(),
-                "attention": batch_attention.numpy()
-            }
-
-    except Exception as e:
-        print(f"Warning: Error processing batch: {e}")
-        return None
+    return batch_embeddings.cpu().numpy()
 
 
 def apply_pooling(hidden_states: torch.Tensor, pooling: str, attention_mask: torch.Tensor) -> torch.Tensor:
@@ -274,7 +248,7 @@ def apply_pooling(hidden_states: torch.Tensor, pooling: str, attention_mask: tor
         # Max pooling with masking
         mask_expanded = attention_mask.unsqueeze(-1).expand_as(hidden_states)
         hidden_states_masked = hidden_states.clone()
-        hidden_states_masked[mask_expanded == 0] = -torch.inf
+        hidden_states_masked[mask_expanded == 0] = -float("inf")
         return torch.max(hidden_states_masked, dim=1)[0]
 
     else:
@@ -319,8 +293,14 @@ def main():
                        help='JSON config file')
 
     # Additional options
-    parser.add_argument('--validate-sequences', action='store_true',
-                       help='Validate DNA sequences before processing')
+    validation_group = parser.add_mutually_exclusive_group()
+    validation_group.add_argument('--validate-sequences', dest='validate_sequences',
+                                  action='store_true',
+                                  help='Validate DNA sequences before processing (default)')
+    validation_group.add_argument('--no-validate-sequences', dest='validate_sequences',
+                                  action='store_false',
+                                  help='Skip nucleotide validation')
+    parser.set_defaults(validate_sequences=True)
     parser.add_argument('--estimate-memory', action='store_true',
                        help='Show memory estimates and exit')
 
@@ -330,8 +310,7 @@ def main():
         # Load config file if provided
         config = {}
         if args.config:
-            from lib.io import load_json
-            config = load_json(args.config)
+            config = load_embedding_config(args.config)
 
         # Override with command line arguments
         cli_config = {}
@@ -341,46 +320,29 @@ def main():
                 cli_config[key.replace('-', '_')] = value
 
         config.update(cli_config)
+        config['validate_sequences'] = args.validate_sequences
 
         # Update model path if provided
         if args.model_path:
             config['model_path'] = str(Path(args.model_path))
 
-        # Memory estimation only
-        if args.estimate_memory:
-            if args.input:
-                # Load data to get actual count
-                input_path = Path(args.input)
-                if input_path.suffix.lower() in ['.fasta', '.fa', '.fna']:
-                    data = load_fasta(input_path)
-                else:
-                    data = load_tsv_sequences(input_path)
-
-                num_seqs = len(data)
-            else:
-                num_seqs = 1000  # Default estimate
-
-            final_config = {**DEFAULT_CONFIG, **config}
-            memory_est = estimate_memory_usage(
-                num_seqs,
-                final_config.get("max_seq_length", 100),
-                batch_size=final_config.get("batch_size", 32)
-            )
-
-            print("Memory Estimates:")
-            print(f"  Sequences: {num_seqs}")
-            print(f"  Batch memory: {memory_est['batch_memory_mb']:.1f} MB")
-            print(f"  Total output: {memory_est['total_output_mb']:.1f} MB")
-            print(f"  Embeddings: {memory_est['total_embeddings_mb']:.1f} MB")
-            print(f"  Attention: {memory_est['total_attention_mb']:.1f} MB")
-            return
-
         # Run embedding extraction
         result = run_dna_embedding_v2(
             input_file=args.input,
             output_file=args.output,
-            config=config
+            config=config,
+            estimate_memory=args.estimate_memory
         )
+
+        if args.estimate_memory:
+            memory = result['memory_estimates']
+            print("Memory Estimates:")
+            print(f"  Sequences: {result['num_sequences']}")
+            print(f"  Batch memory: {memory['batch_memory_mb']:.1f} MB")
+            print(f"  Total output: {memory['total_output_mb']:.1f} MB")
+            print(f"  Embeddings: {memory['total_embeddings_mb']:.1f} MB")
+            print(f"  Attention: {memory['total_attention_mb']:.1f} MB")
+            return result
 
         print(f"✅ Success! Extracted {result['embeddings'].shape[0]} embeddings")
         if result['output_files']:

@@ -54,7 +54,8 @@ def estimate_memory_usage(
     num_sequences: int,
     max_seq_length: int,
     embedding_dim: int = 768,
-    batch_size: int = 32
+    batch_size: int = 32,
+    include_attention: bool = False
 ) -> Dict[str, float]:
     """
     Estimate memory usage for embedding extraction.
@@ -77,7 +78,11 @@ def estimate_memory_usage(
 
     # Total output memory
     total_embeddings_mb = num_sequences * embedding_dim * 4 / (1024 * 1024)
-    total_attention_mb = num_sequences * 12 * max_seq_length * max_seq_length * 4 / (1024 * 1024)
+    total_attention_mb = (
+        num_sequences * 12 * max_seq_length * max_seq_length * 4 / (1024 * 1024)
+        if include_attention
+        else 0.0
+    )
 
     return {
         "batch_memory_mb": batch_memory_mb,

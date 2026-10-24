@@ -109,20 +109,15 @@ else:
     hidden_states = outputs[0]  # In old transformers, outputs is a tuple
 ```
 
-#### 6. Attention Weights Fallback
-**Issue**: Old transformers doesn't provide attention weights in output
-**Lines**: 243-245
-**Fix**: Create dummy attention weights for compatibility
+#### 6. Attention Weights Policy
+**Issue**: The old DNABERT transformers stack does not expose validated
+attention weights through the embedding path.
+**Fix**: Do not emit placeholder attention files. Attention remains
+unavailable until a real `output_attentions=True` path is implemented and
+verified.
 ```python
-# Before:
-last_attention = outputs.attentions[-1].cpu().numpy()  # [batch, heads, seq_len, seq_len]
-attention_weights.append(last_attention)
-
 # After:
-# For old transformers, attention weights are not directly available
-# Create dummy attention weights for compatibility
-dummy_attention = torch.zeros((batch_embeddings.shape[0], 12, args.max_seq_length, args.max_seq_length))
-attention_weights.append(dummy_attention.cpu().numpy())
+# attention_weights remains None; no attention_weights.npy is written.
 ```
 
 ## New Support Files

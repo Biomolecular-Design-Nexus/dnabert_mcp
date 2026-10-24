@@ -170,7 +170,8 @@ def prepare_sequences_for_dnabert(
     sequences: List[str],
     kmer: int = 6,
     max_length: int = 510,
-    clean: bool = True
+    clean: bool = True,
+    validate: bool = True
 ) -> List[str]:
     """
     Prepare DNA sequences for DNABERT processing.
@@ -184,25 +185,66 @@ def prepare_sequences_for_dnabert(
     Returns:
         List of k-mer formatted sequences
     """
+    if kmer not in (3, 4, 5, 6):
+        raise ValueError("k-mer size must be one of 3, 4, 5, or 6")
+    if max_length < kmer + 2:
+        raise ValueError(
+            f"max_length must be at least {kmer + 2} for k-mer={kmer} plus special tokens"
+        )
+
+    # The token budget includes [CLS] and [SEP].
+    max_tokens = max(1, max_length - 2)
     processed = []
 
-    for seq in sequences:
-        # Clean sequence if requested
-        if clean:
-            seq = clean_dna_sequence(seq)
+    for index, seq in enumerate(sequences):
+        if not isinstance(seq, str):
+            raise ValueError(f"Sequence row {index + 1} is missing or is not text")
 
-        # Truncate if too long
-        if len(seq) > max_length:
-            seq = seq[:max_length]
+        stripped = seq.strip()
+        if not stripped:
+            raise ValueError(f"Sequence row {index + 1} is empty")
 
-        # Skip if too short for k-mer
-        if len(seq) < kmer:
-            processed.append("")  # Empty k-mer string
-            continue
+        uppercase = stripped.upper()
+        tokens = uppercase.split()
+        looks_tokenized = len(tokens) > 1 or (
+            len(tokens) == 1 and len(tokens[0]) == kmer
+        )
 
-        # Convert to k-mer
-        kmer_seq = seq2kmer(seq, kmer)
-        processed.append(kmer_seq)
+        if looks_tokenized:
+            bad_lengths = [token for token in tokens if len(token) != kmer]
+            if bad_lengths:
+                raise ValueError(
+                    f"Sequence row {index + 1} contains non-{kmer}-mer tokens: "
+                    f"{bad_lengths[:3]}"
+                )
+            if validate:
+                invalid = [
+                    token for token in tokens if not re.fullmatch(r"[ATCG]+", token)
+                ]
+                if invalid:
+                    raise ValueError(
+                        f"Sequence row {index + 1} contains invalid k-mer tokens: "
+                        f"{invalid[:3]}"
+                    )
+            processed_tokens = tokens[:max_tokens]
+        else:
+            raw = "".join(tokens)
+            if validate and not re.fullmatch(r"[ATCG]+", raw):
+                raise ValueError(
+                    f"Sequence row {index + 1} contains invalid DNA characters"
+                )
+            if len(raw) < kmer:
+                raise ValueError(
+                    f"Sequence row {index + 1} is shorter than k-mer={kmer}"
+                )
+            processed_tokens = [
+                raw[offset:offset + kmer]
+                for offset in range(len(raw) - kmer + 1)
+            ][:max_tokens]
+
+        if not processed_tokens:
+            raise ValueError(f"Sequence row {index + 1} produced no k-mers")
+        processed.append(" ".join(processed_tokens))
 
     return processed
 

@@ -5,10 +5,15 @@ Provides both synchronous and asynchronous (submit) APIs for DNA sequence embedd
 """
 
 from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
 from pathlib import Path
-from typing import Optional, List, Dict, Any, Union
+from typing import Annotated, Optional, List, Dict, Any, Literal
+import os
+import subprocess
 import sys
 import json
+
+from pydantic import Field
 
 # Setup paths
 SCRIPT_DIR = Path(__file__).parent.resolve()
@@ -21,6 +26,11 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 
 from jobs.manager import job_manager
 from loguru import logger
+from common import (
+    resolve_py36_interpreter,
+    resolve_sync_bridge,
+    validate_output_directory,
+)
 
 # Configure logger
 logger.remove()  # Remove default handler
@@ -29,12 +39,67 @@ logger.add(sys.stderr, format="<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <leve
 # Create MCP server
 mcp = FastMCP("DNABERT")
 
+PoolingMethod = Literal["cls", "mean", "max"]
+KmerSize = Literal[3, 4, 5, 6]
+DeviceName = Literal["auto", "cuda", "cpu"]
+JobStatusFilter = Literal["pending", "running", "completed", "failed", "cancelled"]
+JobId = Annotated[str, Field(pattern=r"^[0-9a-f]{8}$")]
+BatchSize = Annotated[int, Field(ge=1, le=256)]
+MaxSequenceLength = Annotated[int, Field(ge=10, le=512)]
+
+
+def _run_sync_embedding(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
+    """Run an embedding tool in the documented Python 3.6 environment."""
+    input_file = Path(arguments["input_file"]).expanduser()
+    if not input_file.is_file():
+        raise ToolError(f"Input file not found: {input_file}")
+
+    output_file = arguments.get("output_file")
+    if output_file:
+        validate_output_directory(output_file, must_be_new=True)
+
+    try:
+        interpreter = resolve_py36_interpreter()
+        bridge = resolve_sync_bridge()
+    except RuntimeError as exc:
+        raise ToolError(str(exc)) from exc
+
+    request = {"tool": tool_name, "arguments": arguments}
+    timeout_seconds = float(os.environ.get("DNABERT_MCP_SYNC_TIMEOUT", "1800"))
+    try:
+        completed = subprocess.run(
+            [str(interpreter), str(bridge)],
+            input=json.dumps(request),
+            capture_output=True,
+            text=True,
+            timeout=timeout_seconds,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ToolError(f"Embedding process timed out after {timeout_seconds}s") from exc
+    except OSError as exc:
+        raise ToolError(f"Failed to start embedding process: {exc}") from exc
+
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout or "").strip()
+        raise ToolError(
+            f"Embedding process failed with exit code {completed.returncode}: {detail}"
+        )
+    try:
+        result = json.loads(completed.stdout)
+    except json.JSONDecodeError as exc:
+        detail = (completed.stderr or completed.stdout or "").strip()
+        raise ToolError(f"Embedding process returned invalid JSON: {detail}") from exc
+    if result.get("status") == "error":
+        raise ToolError(result.get("error", "Embedding failed"))
+    return result
+
 # ==============================================================================
 # Job Management Tools (for async operations)
 # ==============================================================================
 
 @mcp.tool()
-def get_job_status(job_id: str) -> dict:
+def get_job_status(job_id: JobId) -> dict:
     """
     Get the status of a submitted job.
 
@@ -47,7 +112,7 @@ def get_job_status(job_id: str) -> dict:
     return job_manager.get_job_status(job_id)
 
 @mcp.tool()
-def get_job_result(job_id: str) -> dict:
+def get_job_result(job_id: JobId) -> dict:
     """
     Get the results of a completed job.
 
@@ -60,7 +125,7 @@ def get_job_result(job_id: str) -> dict:
     return job_manager.get_job_result(job_id)
 
 @mcp.tool()
-def get_job_log(job_id: str, tail: int = 50) -> dict:
+def get_job_log(job_id: JobId, tail: Annotated[int, Field(ge=0)] = 50) -> dict:
     """
     Get log output from a running or completed job.
 
@@ -74,7 +139,7 @@ def get_job_log(job_id: str, tail: int = 50) -> dict:
     return job_manager.get_job_log(job_id, tail)
 
 @mcp.tool()
-def cancel_job(job_id: str) -> dict:
+def cancel_job(job_id: JobId) -> dict:
     """
     Cancel a running job.
 
@@ -87,7 +152,7 @@ def cancel_job(job_id: str) -> dict:
     return job_manager.cancel_job(job_id)
 
 @mcp.tool()
-def list_jobs(status: Optional[str] = None) -> dict:
+def list_jobs(status: Optional[JobStatusFilter] = None) -> dict:
     """
     List all submitted jobs.
 
@@ -196,11 +261,11 @@ def score_sequences(
 def extract_dna_embeddings(
     input_file: str,
     output_file: Optional[str] = None,
-    batch_size: int = 32,
-    pooling: str = "cls",
-    kmer: int = 6,
-    max_seq_length: int = 100,
-    device: str = "auto"
+    batch_size: BatchSize = 32,
+    pooling: PoolingMethod = "cls",
+    kmer: KmerSize = 6,
+    max_seq_length: MaxSequenceLength = 100,
+    device: DeviceName = "auto"
 ) -> dict:
     """
     Extract DNA sequence embeddings using DNABERT (fast operation for <1000 sequences).
@@ -229,53 +294,28 @@ def extract_dna_embeddings(
     Example:
         extract_dna_embeddings("examples/data/ft/6/dev.tsv", "results/embeddings")
     """
-    try:
-        # Import the script's main function
-        from dna_sequence_embedding import run_dna_embedding
-
-        # Validate input file exists
-        input_path = Path(input_file)
-        if not input_path.exists():
-            return {"status": "error", "error": f"Input file not found: {input_file}"}
-
-        # Run the embedding extraction
-        result = run_dna_embedding(
-            input_file=input_file,
-            output_file=output_file,
-            batch_size=batch_size,
-            pooling=pooling,
-            kmer=kmer,
-            max_seq_length=max_seq_length,
-            device=device
-        )
-
-        # Format response for MCP
-        return {
-            "status": "success",
-            "embeddings_shape": result['embeddings'].shape if 'embeddings' in result else None,
-            "num_sequences": len(result.get('metadata', [])),
-            "output_files": result.get('output_files', {}),
-            "config": result.get('config', {}),
-            "processing_time": result.get('processing_time', 'unknown')
-        }
-
-    except FileNotFoundError as e:
-        return {"status": "error", "error": f"File not found: {e}"}
-    except ValueError as e:
-        return {"status": "error", "error": f"Invalid input: {e}"}
-    except Exception as e:
-        logger.error(f"DNA embedding extraction failed: {e}")
-        return {"status": "error", "error": str(e)}
+    return _run_sync_embedding(
+        "dna_sequence_embedding",
+        {
+            "input_file": input_file,
+            "output_file": output_file,
+            "batch_size": batch_size,
+            "pooling": pooling,
+            "kmer": kmer,
+            "max_seq_length": max_seq_length,
+            "device": device,
+        },
+    )
 
 @mcp.tool()
 def extract_dna_embeddings_v2(
     input_file: str,
     output_file: Optional[str] = None,
-    batch_size: int = 32,
-    pooling: str = "cls",
-    kmer: int = 6,
-    max_seq_length: int = 100,
-    device: str = "auto",
+    batch_size: BatchSize = 32,
+    pooling: PoolingMethod = "cls",
+    kmer: KmerSize = 6,
+    max_seq_length: MaxSequenceLength = 100,
+    device: DeviceName = "auto",
     estimate_memory: bool = False,
     validate_sequences: bool = True
 ) -> dict:
@@ -299,56 +339,20 @@ def extract_dna_embeddings_v2(
     Returns:
         Dictionary with results or memory estimates
     """
-    try:
-        # Import the enhanced script's main function
-        from dna_embedding_v2 import run_dna_embedding_v2
-
-        # Validate input file exists
-        input_path = Path(input_file)
-        if not input_path.exists():
-            return {"status": "error", "error": f"Input file not found: {input_file}"}
-
-        # Run the embedding extraction
-        result = run_dna_embedding_v2(
-            input_file=input_file,
-            output_file=output_file,
-            batch_size=batch_size,
-            pooling=pooling,
-            kmer=kmer,
-            max_seq_length=max_seq_length,
-            device=device,
-            estimate_memory=estimate_memory,
-            validate_sequences=validate_sequences
-        )
-
-        # Format response for MCP
-        response = {
-            "status": "success",
-            "config": result.get('config', {})
-        }
-
-        if estimate_memory:
-            response.update({
-                "memory_estimates": result.get('memory_estimates', {}),
-                "is_estimate_only": True
-            })
-        else:
-            response.update({
-                "embeddings_shape": result['embeddings'].shape if 'embeddings' in result else None,
-                "num_sequences": len(result.get('metadata', [])),
-                "output_files": result.get('output_files', {}),
-                "processing_time": result.get('processing_time', 'unknown')
-            })
-
-        return response
-
-    except FileNotFoundError as e:
-        return {"status": "error", "error": f"File not found: {e}"}
-    except ValueError as e:
-        return {"status": "error", "error": f"Invalid input: {e}"}
-    except Exception as e:
-        logger.error(f"Enhanced DNA embedding extraction failed: {e}")
-        return {"status": "error", "error": str(e)}
+    return _run_sync_embedding(
+        "dna_embedding_v2",
+        {
+            "input_file": input_file,
+            "output_file": output_file,
+            "batch_size": batch_size,
+            "pooling": pooling,
+            "kmer": kmer,
+            "max_seq_length": max_seq_length,
+            "device": device,
+            "estimate_memory": estimate_memory,
+            "validate_sequences": validate_sequences,
+        },
+    )
 
 # ==============================================================================
 # Submit Tools (for long-running operations > 10 min)
@@ -470,11 +474,11 @@ def submit_sequence_scoring(
 @mcp.tool()
 def submit_dna_embeddings(
     input_file: str,
-    batch_size: int = 32,
-    pooling: str = "cls",
-    kmer: int = 6,
-    max_seq_length: int = 100,
-    device: str = "auto",
+    batch_size: BatchSize = 32,
+    pooling: PoolingMethod = "cls",
+    kmer: KmerSize = 6,
+    max_seq_length: MaxSequenceLength = 100,
+    device: DeviceName = "auto",
     output_dir: Optional[str] = None,
     job_name: Optional[str] = None
 ) -> dict:
@@ -509,17 +513,18 @@ def submit_dna_embeddings(
             "max_seq_length": max_seq_length,
             "device": device
         },
-        job_name=job_name or f"dna_embeddings_{Path(input_file).stem}"
+        job_name=job_name or f"dna_embeddings_{Path(input_file).stem}",
+        output_dir=output_dir,
     )
 
 @mcp.tool()
 def submit_dna_embeddings_v2(
     input_file: str,
-    batch_size: int = 32,
-    pooling: str = "cls",
-    kmer: int = 6,
-    max_seq_length: int = 100,
-    device: str = "auto",
+    batch_size: BatchSize = 32,
+    pooling: PoolingMethod = "cls",
+    kmer: KmerSize = 6,
+    max_seq_length: MaxSequenceLength = 100,
+    device: DeviceName = "auto",
     validate_sequences: bool = True,
     output_dir: Optional[str] = None,
     job_name: Optional[str] = None
@@ -557,7 +562,8 @@ def submit_dna_embeddings_v2(
             "device": device,
             "validate_sequences": validate_sequences
         },
-        job_name=job_name or f"dna_embeddings_v2_{Path(input_file).stem}"
+        job_name=job_name or f"dna_embeddings_v2_{Path(input_file).stem}",
+        output_dir=output_dir,
     )
 
 # ==============================================================================
@@ -652,9 +658,9 @@ def submit_batch_sequence_analysis(
 @mcp.tool()
 def submit_batch_dna_embeddings(
     input_files: List[str],
-    batch_size: int = 32,
-    pooling: str = "cls",
-    kmer: int = 6,
+    batch_size: BatchSize = 32,
+    pooling: PoolingMethod = "cls",
+    kmer: KmerSize = 6,
     output_dir: Optional[str] = None,
     job_name: Optional[str] = None
 ) -> dict:
@@ -678,19 +684,18 @@ def submit_batch_dna_embeddings(
     if not input_files:
         return {"status": "error", "error": "No input files provided"}
 
-    # Use the enhanced version for batch processing
-    script_path = str(SCRIPTS_DIR / "dna_embedding_v2.py")
+    script_path = str(SCRIPTS_DIR / "batch_dna_embedding.py")
 
     return job_manager.submit_job(
         script_path=script_path,
         args={
-            "input": input_files,  # This will be converted to comma-separated in job manager
+            "input_files": input_files,
             "batch_size": batch_size,
             "pooling": pooling,
             "kmer": kmer,
-            "batch_mode": True
         },
-        job_name=job_name or f"batch_embeddings_{len(input_files)}_files"
+        job_name=job_name or f"batch_embeddings_{len(input_files)}_files",
+        output_dir=output_dir,
     )
 
 # ==============================================================================
