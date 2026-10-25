@@ -398,6 +398,8 @@ def main():
     # Config file
     parser.add_argument('--config', '-c',
                        help='JSON config file to load settings')
+    parser.add_argument('--debug', action='store_true',
+                       help='Print a full traceback when processing fails')
 
     args = parser.parse_args()
 
@@ -409,7 +411,9 @@ def main():
     # Override with command line arguments
     cli_config = {}
     for key, value in vars(args).items():
-        if value is not None and key not in ['input', 'output', 'config', 'model_path']:
+        if value is not None and key not in [
+            'input', 'output', 'config', 'model_path', 'debug'
+        ]:
             cli_config[key.replace('-', '_')] = value
 
     # Update model path if provided
@@ -436,6 +440,9 @@ def main():
 
     except Exception as e:
         print(f"❌ Error: {e}")
+        if args.debug:
+            import traceback
+            traceback.print_exc()
         sys.exit(1)
 
 if __name__ == '__main__':

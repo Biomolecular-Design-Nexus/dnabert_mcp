@@ -1,125 +1,71 @@
 #!/usr/bin/env python3
-"""Basic test for MCP server functionality"""
+"""Basic model-free checks for the MCP server and embedding modules."""
 
-import subprocess
-import json
-import time
+import asyncio
+import os
 import sys
+import tempfile
 from pathlib import Path
 
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
+sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+
+
 def test_mcp_server():
-    """Test basic MCP server startup and tool listing."""
-
-    print("Testing MCP server startup...")
-
+    """Load the server in-process and verify tool discovery."""
+    print("Testing MCP server tool discovery...")
     try:
-        # Test server can start and list tools
-        cmd = ["mamba", "run", "-p", "./env", "python", "src/server.py", "--list-tools"]
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=30,
-            cwd=str(Path(__file__).parent)
-        )
+        import server
 
-        print(f"Return code: {result.returncode}")
-        print(f"Stdout: {result.stdout[:500]}...")
-        if result.stderr:
-            print(f"Stderr: {result.stderr[:500]}...")
-
-        if result.returncode == 0:
-            print("✅ MCP server can start successfully")
-        else:
-            print("❌ MCP server failed to start")
-            return False
-
-    except subprocess.TimeoutExpired:
-        print("⚠️ MCP server startup timeout (this is normal for fastmcp)")
-    except Exception as e:
-        print(f"❌ Error testing MCP server: {e}")
+        tools = asyncio.run(server.mcp.get_tools())
+        print(f"Discovered {len(tools)} tools")
+        return bool(tools)
+    except Exception as exc:
+        print(f"Error testing MCP server: {exc}")
         return False
 
-    return True
 
 def test_script_imports():
-    """Test that the script modules can be imported."""
-
-    print("\nTesting script imports...")
-
-    # Add scripts to path
-    scripts_dir = Path(__file__).parent / "scripts"
-    sys.path.insert(0, str(scripts_dir))
-
+    """Compile both embedding modules without loading a model."""
+    print("\nTesting script syntax...")
     try:
-        print("Testing dna_sequence_embedding import...")
-        from dna_sequence_embedding import run_dna_embedding
-        print("✅ dna_sequence_embedding imported successfully")
+        import py_compile
 
-        print("Testing dna_embedding_v2 import...")
-        from dna_embedding_v2 import run_dna_embedding_v2
-        print("✅ dna_embedding_v2 imported successfully")
-
+        for relative in (
+            "scripts/dna_sequence_embedding.py",
+            "scripts/dna_embedding_v2.py",
+        ):
+            py_compile.compile(str(PROJECT_ROOT / relative), doraise=True)
         return True
-
-    except Exception as e:
-        print(f"❌ Error importing scripts: {e}")
+    except Exception as exc:
+        print(f"Error compiling scripts: {exc}")
         return False
+
 
 def test_job_manager():
-    """Test job manager functionality."""
-
+    """Verify the job manager can list jobs."""
     print("\nTesting job manager...")
-
     try:
-        sys.path.insert(0, str(Path(__file__).parent / "src"))
         from jobs.manager import job_manager
 
-        # Test job listing
         result = job_manager.list_jobs()
         print(f"Jobs directory: {job_manager.jobs_dir}")
-        print(f"Job listing result: {result}")
-
-        if result.get("status") == "success":
-            print("✅ Job manager working")
-            return True
-        else:
-            print("❌ Job manager error")
-            return False
-
-    except Exception as e:
-        print(f"❌ Error testing job manager: {e}")
+        return result.get("status") == "success"
+    except Exception as exc:
+        print(f"Error testing job manager: {exc}")
         return False
 
+
 def main():
-    """Run all tests."""
-
     print("=== MCP Server Basic Test ===\n")
+    results = [test_mcp_server(), test_script_imports(), test_job_manager()]
+    print(f"\n=== Test Results ===\nPassed: {sum(results)}/{len(results)}")
+    return 0 if all(results) else 1
 
-    tests = [
-        test_mcp_server,
-        test_script_imports,
-        test_job_manager
-    ]
-
-    results = []
-    for test in tests:
-        try:
-            result = test()
-            results.append(result)
-        except Exception as e:
-            print(f"❌ Test {test.__name__} failed with error: {e}")
-            results.append(False)
-
-    print(f"\n=== Test Results ===")
-    print(f"Passed: {sum(results)}/{len(results)}")
-
-    if all(results):
-        print("🎉 All tests passed!")
-        return 0
-    else:
-        print("⚠️ Some tests failed")
-        return 1
 
 if __name__ == "__main__":
-    exit(main())
+    with tempfile.TemporaryDirectory(prefix="dnabert-mcp-basic-tests-") as temp_dir:
+        os.environ.setdefault("DNABERT_MCP_JOBS_DIR", str(Path(temp_dir) / "jobs"))
+        raise SystemExit(main())

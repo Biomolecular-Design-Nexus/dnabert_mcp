@@ -4,7 +4,11 @@ Test script to validate DNABERT environment and dependencies
 """
 import sys
 import os
-sys.path.append("repo/DNABERT/src")
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(os.environ.get("DNABERT_REPO_ROOT", PROJECT_ROOT / "repo/DNABERT"))
+sys.path.append(str(REPO_ROOT / "src"))
 
 def test_imports():
     """Test if all required imports work"""
@@ -42,8 +46,8 @@ def test_tokenizer():
     """Test if tokenizer can be loaded"""
     try:
         from transformers import BertTokenizer
-        tokenizer_path = "repo/DNABERT/src/transformers/dnabert-config/bert-config-6/"
-        tokenizer = BertTokenizer.from_pretrained(tokenizer_path, do_lower_case=False)
+        tokenizer_path = REPO_ROOT / "src/transformers/dnabert-config/bert-config-6"
+        tokenizer = BertTokenizer.from_pretrained(str(tokenizer_path), do_lower_case=False)
         print(f"✅ Tokenizer loaded successfully - Vocab size: {tokenizer.vocab_size}")
 
         # Test tokenization
@@ -59,7 +63,7 @@ def test_data_loading():
     """Test if data can be loaded"""
     try:
         import pandas as pd
-        data_file = "examples/data/ft/6/dev.tsv"
+        data_file = PROJECT_ROOT / "examples/data/ft/6/dev.tsv"
         data = pd.read_csv(data_file, sep='\t')
         print(f"✅ Data loaded: {len(data)} sequences")
         print(f"   Columns: {list(data.columns)}")

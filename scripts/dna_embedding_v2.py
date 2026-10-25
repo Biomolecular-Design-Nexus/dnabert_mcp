@@ -303,6 +303,8 @@ def main():
     parser.set_defaults(validate_sequences=True)
     parser.add_argument('--estimate-memory', action='store_true',
                        help='Show memory estimates and exit')
+    parser.add_argument('--debug', action='store_true',
+                       help='Print a full traceback when processing fails')
 
     args = parser.parse_args()
 
@@ -316,7 +318,8 @@ def main():
         cli_config = {}
         for key, value in vars(args).items():
             if value is not None and key not in ['input', 'output', 'config', 'model_path',
-                                                'validate_sequences', 'estimate_memory']:
+                                                'validate_sequences', 'estimate_memory',
+                                                'debug']:
                 cli_config[key.replace('-', '_')] = value
 
         config.update(cli_config)
@@ -354,7 +357,7 @@ def main():
 
     except Exception as e:
         print(f"❌ Error: {e}")
-        if "--debug" in sys.argv:
+        if args.debug:
             import traceback
             traceback.print_exc()
         sys.exit(1)

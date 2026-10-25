@@ -18,8 +18,8 @@ This directory contains standalone Python scripts demonstrating various use case
 The `data/` directory contains sample datasets for testing:
 
 ### Fine-tuning Data (`data/ft/6/`)
-- `train.tsv` - Training data for promoter prediction (21MB, ~500k sequences)
-- `dev.tsv` - Development/test data for evaluation (675KB, ~15k sequences)
+- `train.tsv` - Training data for promoter prediction (21MB, 32,366 sequences)
+- `dev.tsv` - Development/test data for evaluation (660KB, 1,000 sequences)
 
 ### Pre-training Data (`data/pre/`)
 - `6_3k.txt` - Sample pre-training data with k-mer=6 format (5.2MB)
@@ -118,7 +118,7 @@ All scripts require the `env_py36` environment with:
 
 ### Training/Test Data Format (TSV)
 ```
-label\tsequence
+sequence\tlabel
 1\tATCGATCGATCG...
 0\tGCTAGCTAGCTA...
 ```

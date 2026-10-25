@@ -1,153 +1,106 @@
 #!/usr/bin/env python3
-"""Test MCP server functions directly"""
+"""Test MCP server functions directly from any working directory."""
 
+import asyncio
+import json
+import os
 import sys
+import tempfile
 from pathlib import Path
 
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
+sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+
+
 def test_server_import():
-    """Test that the server can be imported successfully."""
+    """Import the server and verify the public tool registry."""
     print("Testing server import...")
-
     try:
-        # Add src to path
-        src_dir = Path(__file__).parent / "src"
-        sys.path.insert(0, str(src_dir))
-
-        # Import the server module
         import server
 
-        print(f"✅ Server imported successfully")
-        print(f"Server module: {server}")
-
-        # Check if the server has the expected tools
-        expected_tools = [
-            'extract_dna_embeddings',
-            'extract_dna_embeddings_v2',
-            'submit_dna_embeddings',
-            'submit_dna_embeddings_v2',
-            'get_job_status',
-            'get_job_result',
-            'list_jobs'
-        ]
-
-        available_tools = []
-        for tool_name in expected_tools:
-            if hasattr(server, tool_name):
-                available_tools.append(tool_name)
-                print(f"  ✓ {tool_name}")
-            else:
-                print(f"  ✗ {tool_name} - not found")
-
-        print(f"Tools available: {len(available_tools)}/{len(expected_tools)}")
-
-        return len(available_tools) >= 5  # At least 5 tools should be available
-
-    except Exception as e:
-        print(f"❌ Error importing server: {e}")
+        tools = asyncio.run(server.mcp.get_tools())
+        expected_tools = {
+            "extract_dna_embeddings",
+            "extract_dna_embeddings_v2",
+            "submit_dna_embeddings",
+            "submit_dna_embeddings_v2",
+            "get_job_status",
+            "get_job_result",
+            "list_jobs",
+        }
+        missing = sorted(expected_tools - set(tools))
+        if missing:
+            print(f"  Missing tools: {missing}")
+            return False
+        print(f"  Registered tools: {len(tools)}")
+        return True
+    except Exception as exc:
+        print(f"Error importing server: {exc}")
         return False
+
 
 def test_job_manager():
-    """Test job manager functionality."""
+    """Verify the job manager can list jobs."""
     print("\nTesting job manager...")
-
     try:
-        # Add src to path
-        src_dir = Path(__file__).parent / "src"
-        sys.path.insert(0, str(src_dir))
-
         from jobs.manager import job_manager
 
-        # Test basic functionality
-        print(f"Jobs directory: {job_manager.jobs_dir}")
-
-        # Test job listing (should work even with no jobs)
         result = job_manager.list_jobs()
-        print(f"List jobs result: {result}")
-
         if result.get("status") == "success":
-            print("✅ Job manager basic functionality working")
+            print(f"Jobs directory: {job_manager.jobs_dir}")
             return True
-        else:
-            print("❌ Job manager not working correctly")
-            return False
-
-    except Exception as e:
-        print(f"❌ Error testing job manager: {e}")
+        print(f"Job manager error: {result}")
         return False
+    except Exception as exc:
+        print(f"Error testing job manager: {exc}")
+        return False
+
 
 def test_script_paths():
-    """Test that script paths are correct."""
+    """Verify the embedding entry scripts are present."""
     print("\nTesting script paths...")
-
-    scripts_dir = Path(__file__).parent / "scripts"
     expected_scripts = [
         "dna_sequence_embedding.py",
-        "dna_embedding_v2.py"
+        "dna_embedding_v2.py",
     ]
+    missing = [
+        name for name in expected_scripts if not (PROJECT_ROOT / "scripts" / name).is_file()
+    ]
+    if missing:
+        print(f"Missing scripts: {missing}")
+        return False
+    print(f"Scripts found: {len(expected_scripts)}/{len(expected_scripts)}")
+    return True
 
-    found_scripts = 0
-    for script in expected_scripts:
-        script_path = scripts_dir / script
-        if script_path.exists():
-            print(f"  ✓ {script}")
-            found_scripts += 1
-        else:
-            print(f"  ✗ {script} - not found")
-
-    print(f"Scripts found: {found_scripts}/{len(expected_scripts)}")
-    return found_scripts >= 2
 
 def test_configs():
-    """Test configuration files."""
+    """Verify the checked-in configuration parses as JSON."""
     print("\nTesting configuration files...")
-
-    configs_dir = Path(__file__).parent / "configs"
-    config_file = configs_dir / "dna_embedding_config.json"
-
-    if config_file.exists():
-        try:
-            import json
-            with open(config_file) as f:
-                config = json.load(f)
-            print(f"✅ Configuration file loaded successfully")
-            print(f"Config keys: {list(config.keys())}")
-            return True
-        except Exception as e:
-            print(f"❌ Error loading config: {e}")
-            return False
-    else:
-        print(f"⚠️ Config file not found: {config_file}")
+    config_file = PROJECT_ROOT / "configs/dna_embedding_config.json"
+    try:
+        config = json.loads(config_file.read_text())
+    except Exception as exc:
+        print(f"Error loading config: {exc}")
         return False
+    print(f"Config keys: {list(config)}")
+    return True
+
 
 def main():
-    """Run all tests."""
     print("=== MCP Server Function Tests ===\n")
-
-    tests = [
-        test_server_import,
-        test_job_manager,
-        test_script_paths,
-        test_configs
-    ]
-
-    results = []
-    for test in tests:
-        try:
-            result = test()
-            results.append(result)
-        except Exception as e:
-            print(f"❌ Test {test.__name__} failed with error: {e}")
-            results.append(False)
-
-    print(f"\n=== Test Results ===")
-    print(f"Passed: {sum(results)}/{len(results)}")
-
-    if sum(results) >= 3:  # At least 3 tests should pass
-        print("🎉 Server functions are working properly!")
+    tests = [test_server_import, test_job_manager, test_script_paths, test_configs]
+    results = [test() for test in tests]
+    print(f"\n=== Test Results ===\nPassed: {sum(results)}/{len(results)}")
+    if all(results):
+        print("Server functions are working properly.")
         return 0
-    else:
-        print("❌ Critical issues found")
-        return 1
+    print("Critical issues found.")
+    return 1
+
 
 if __name__ == "__main__":
-    exit(main())
+    with tempfile.TemporaryDirectory(prefix="dnabert-mcp-server-tests-") as temp_dir:
+        os.environ.setdefault("DNABERT_MCP_JOBS_DIR", str(Path(temp_dir) / "jobs"))
+        raise SystemExit(main())

@@ -301,7 +301,7 @@ python scripts/dna_sequence_embedding.py --input data.tsv --debug
 mamba activate ./env_py36  # or conda activate ./env_py36
 
 # Verify environment
-python test_dnabert_env.py
+python tests/test_dnabert_env.py
 ```
 
 ### Environment Details

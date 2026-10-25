@@ -1,122 +1,106 @@
 #!/usr/bin/env python3
-"""Test sync DNA embedding tool functionality"""
+"""Fast, model-free smoke tests for the synchronous MCP bridge."""
 
-import sys
-from pathlib import Path
+import asyncio
 import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+from unittest import mock
 
-# Add the src directory to path
-src_dir = Path(__file__).parent / "src"
-sys.path.insert(0, str(src_dir))
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT / "src"))
+
 
 def test_extract_dna_embeddings():
-    """Test the sync DNA embeddings tool."""
-    print("Testing extract_dna_embeddings tool...")
-
+    """Exercise the bridge protocol without loading the real model."""
+    print("Testing extract_dna_embeddings bridge...")
     try:
-        # Import the server to get the tool function
-        from server import extract_dna_embeddings
+        import server
 
-        # Test with a small dataset that should exist
-        test_input = "examples/data/ft/6/dev.tsv"
-        test_output = "results/test_mcp_sync"
-
-        if not Path(test_input).exists():
-            print(f"⚠️ Test input file not found: {test_input}")
-            print("This is expected if examples aren't set up yet")
-            return True
-
-        print(f"Testing with input: {test_input}")
-        print(f"Output directory: {test_output}")
-
-        # Call the tool function with minimal parameters
-        result = extract_dna_embeddings(
-            input_file=test_input,
-            output_file=test_output,
-            batch_size=2,  # Small batch for testing
-            max_seq_length=50  # Short sequences for speed
-        )
-
-        print(f"Result: {json.dumps(result, indent=2)}")
-
-        if result.get("status") == "success":
-            print("✅ DNA embeddings tool working successfully")
-            return True
-        elif "not found" in result.get("error", "").lower():
-            print("⚠️ Input file or model not found (expected for basic test)")
-            return True
-        else:
-            print(f"❌ DNA embeddings tool failed: {result.get('error')}")
-            return False
-
-    except Exception as e:
-        print(f"❌ Error testing DNA embeddings tool: {e}")
-        # This is expected if dependencies aren't available
-        if "torch" in str(e) or "transformers" in str(e) or "No module named" in str(e):
-            print("⚠️ This is expected - dependencies need to be in the execution environment")
-            return True
+        with tempfile.TemporaryDirectory(prefix="dnabert-mcp-sync-test-") as temp_dir:
+            temp_path = Path(temp_dir)
+            input_file = temp_path / "input.tsv"
+            input_file.write_text("sequence\tlabel\nAAAAAA\t0\n")
+            interpreter = temp_path / "fake_python"
+            interpreter.write_text(
+                "#!/usr/bin/env python3\n"
+                "import json, sys\n"
+                "request = json.load(sys.stdin)\n"
+                "print(json.dumps({'status': 'success', "
+                "'embeddings_shape': [1, 768], 'num_sequences': 1, "
+                "'output_files': {}, 'config': request['arguments']}))\n"
+            )
+            interpreter.chmod(0o755)
+            env = {
+                "DNABERT_MCP_PY36": str(interpreter),
+                "DNABERT_MCP_OUTPUT_ROOTS": str(temp_path),
+            }
+            with mock.patch.dict(os.environ, env, clear=False):
+                result = server._run_sync_embedding(
+                    "dna_sequence_embedding",
+                    {
+                        "input_file": str(input_file),
+                        "output_file": None,
+                        "batch_size": 1,
+                        "pooling": "cls",
+                        "kmer": 6,
+                        "max_seq_length": 100,
+                        "device": "cpu",
+                    },
+                )
+        print(json.dumps(result, indent=2))
+        return result.get("status") == "success"
+    except Exception as exc:
+        print(f"Error testing sync bridge: {exc}")
         return False
+
 
 def test_job_submission():
-    """Test async job submission."""
+    """Verify submit_dna_embeddings forwards a valid job request."""
     print("\nTesting async job submission...")
-
     try:
-        from server import submit_dna_embeddings, list_jobs
+        import server
 
-        # Test job submission
-        result = submit_dna_embeddings(
-            input_file="examples/data/ft/6/dev.tsv",
-            batch_size=2,
-            job_name="test_job"
+        with mock.patch.object(
+            server.job_manager,
+            "submit_job",
+            return_value={"status": "submitted", "job_id": "deadbeef"},
+        ) as submit:
+            tools = asyncio.run(server.mcp.get_tools())
+            result = asyncio.run(
+                tools["submit_dna_embeddings"].run(
+                    {
+                        "input_file": "examples/data/ft/6/dev.tsv",
+                        "batch_size": 2,
+                        "job_name": "test_job",
+                    }
+                )
+            )
+        result = result.structured_content
+        kwargs = submit.call_args.kwargs
+        return (
+            result.get("status") == "submitted"
+            and result.get("job_id") == "deadbeef"
+            and kwargs["args"]["input"] == "examples/data/ft/6/dev.tsv"
         )
-
-        print(f"Submit result: {json.dumps(result, indent=2)}")
-
-        if result.get("status") == "submitted":
-            job_id = result.get("job_id")
-            print(f"✅ Job submitted with ID: {job_id}")
-
-            # Test job listing
-            jobs = list_jobs()
-            print(f"Jobs list: {json.dumps(jobs, indent=2)}")
-
-            return True
-        else:
-            print("❌ Job submission failed")
-            return False
-
-    except Exception as e:
-        print(f"❌ Error testing job submission: {e}")
+    except Exception as exc:
+        print(f"Error testing job submission: {exc}")
         return False
 
+
 def main():
-    """Run sync tool tests."""
     print("=== Sync Tool Test ===\n")
-
-    tests = [
-        test_extract_dna_embeddings,
-        test_job_submission
-    ]
-
-    results = []
-    for test in tests:
-        try:
-            result = test()
-            results.append(result)
-        except Exception as e:
-            print(f"❌ Test {test.__name__} failed with error: {e}")
-            results.append(False)
-
-    print(f"\n=== Test Results ===")
-    print(f"Passed: {sum(results)}/{len(results)}")
-
+    results = [test_extract_dna_embeddings(), test_job_submission()]
+    print(f"\n=== Test Results ===\nPassed: {sum(results)}/{len(results)}")
     if all(results):
-        print("🎉 All sync tool tests passed!")
-    else:
-        print("⚠️ Some tests failed (this may be expected without full setup)")
+        print("All sync tool tests passed.")
+        return 0
+    print("Sync tool tests failed.")
+    return 1
 
-    return 0  # Return 0 even with failures since they may be expected
 
 if __name__ == "__main__":
-    exit(main())
+    raise SystemExit(main())

@@ -173,7 +173,7 @@ mamba run -p ./env_py36 python scripts/dna_embedding_v2.py \
 ```bash
 # Install MCP server for Claude Code
 mamba activate ./env
-fastmcp install src/server.py --name DNABERT
+fastmcp install claude-code src/server.py --name DNABERT
 ```
 
 ### Option 2: Manual Installation for Claude Code
@@ -194,8 +194,8 @@ Add to `~/.claude/settings.json`:
 {
   "mcpServers": {
     "DNABERT": {
-      "command": "/home/xux/Desktop/NucleicMCP/NucleicMCP/tool-mcps/dnabert_mcp/env/bin/python",
-      "args": ["/home/xux/Desktop/NucleicMCP/NucleicMCP/tool-mcps/dnabert_mcp/src/server.py"]
+      "command": "/absolute/path/to/dnabert_mcp/env/bin/python",
+      "args": ["/absolute/path/to/dnabert_mcp/src/server.py"]
     }
   }
 }
@@ -285,14 +285,23 @@ In Claude Code, use `@` to reference files and directories:
 
 ### Configuration
 
+Register the server with the current FastMCP CLI:
+
+```bash
+mamba activate ./env
+fastmcp install gemini-cli src/server.py --name DNABERT
+```
+
+Or add the server manually to `~/.gemini/settings.json`:
+
 Add to `~/.gemini/settings.json`:
 
 ```json
 {
   "mcpServers": {
     "DNABERT": {
-      "command": "/home/xux/Desktop/NucleicMCP/NucleicMCP/tool-mcps/dnabert_mcp/env/bin/python",
-      "args": ["/home/xux/Desktop/NucleicMCP/NucleicMCP/tool-mcps/dnabert_mcp/src/server.py"]
+      "command": "/absolute/path/to/dnabert_mcp/env/bin/python",
+      "args": ["/absolute/path/to/dnabert_mcp/src/server.py"]
     }
   }
 }
@@ -683,8 +692,8 @@ mamba activate ./env
 python tests/validate_mcp_functionality.py
 
 # Test specific components
-python test_server_functions.py
-python test_sync_tool.py
+python tests/test_server_functions.py
+python tests/test_sync_tool.py
 ```
 
 ### Starting Dev Server
