@@ -32,11 +32,13 @@ run_dna_embedding(input_file, output_file=None, config=None, **kwargs)
 **Inputs**:
 - `input_file`: TSV file with `sequence` and `label` columns
 - Sequences can be raw DNA (ATCG) or k-mer format (space-separated)
+- Omitting the output directory returns results in memory without writing files
 
 **Outputs**:
 - `embeddings.npy`: Sequence embeddings [N × 768]
 - `sequence_metadata.csv`: Sequence information with embedding indices
-- `extraction_params.json`: Configuration and execution metadata
+- `extraction_params.json`: Configuration, timing, checksums, resolved
+  device, pinned revision, and other execution provenance
 
 Legacy transformers does not expose validated attention weights, so the
 embedding scripts do not write placeholder attention files.

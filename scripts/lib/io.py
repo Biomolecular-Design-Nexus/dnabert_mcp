@@ -124,7 +124,8 @@ def save_embeddings(embeddings: np.ndarray, metadata: pd.DataFrame,
                    output_dir: Union[str, Path],
                    save_format: str = "npy",
                    attention_weights: np.ndarray = None,
-                   config: Dict[str, Any] = None) -> Dict[str, str]:
+                   config: Dict[str, Any] = None,
+                   provenance: Dict[str, Any] = None) -> Dict[str, str]:
     """
     Save embeddings and related data.
 
@@ -180,7 +181,8 @@ def save_embeddings(embeddings: np.ndarray, metadata: pd.DataFrame,
             "config": config,
             "embedding_shape": list(embeddings.shape),
             "attention_shape": list(attention_weights.shape) if attention_weights is not None else None,
-            "num_sequences": len(metadata)
+            "num_sequences": len(metadata),
+            "provenance": provenance,
         }
         save_json(params, params_file)
         saved_files["params"] = str(params_file)

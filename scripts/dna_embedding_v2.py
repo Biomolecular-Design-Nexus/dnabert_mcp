@@ -18,6 +18,7 @@ Example:
 # ==============================================================================
 import argparse
 import sys
+import time
 from pathlib import Path
 from typing import Union, Optional, Dict, Any, List
 
@@ -29,7 +30,14 @@ sys.path.insert(0, str(SCRIPT_DIR))
 from lib.config import load_embedding_config
 from lib.io import load_tsv_sequences, load_fasta, save_embeddings
 from lib.dna_utils import prepare_sequences_for_dnabert
-from lib.model_utils import get_device, load_dnabert_model, validate_model_config, estimate_memory_usage
+from lib.model_utils import (
+    estimate_memory_usage,
+    get_device,
+    load_dnabert_model,
+    resolve_tokenizer_path,
+    validate_model_config,
+)
+from lib.provenance import build_provenance
 
 # Essential packages
 import torch
@@ -73,6 +81,8 @@ def run_dna_embedding_v2(
     Returns:
         Dict with embeddings, metadata, and output files
     """
+    started = time.monotonic()
+
     # Setup configuration
     input_file = Path(input_file)
     final_config = {**DEFAULT_CONFIG, **(config or {}), **kwargs}
@@ -112,25 +122,48 @@ def run_dna_embedding_v2(
     print(f"Estimated memory usage: {memory_est['batch_memory_mb']:.1f} MB per batch, "
           f"{memory_est['total_output_mb']:.1f} MB total output")
 
+    model_path = Path(final_config.get("model_path", DEFAULT_MODEL_PATH))
+
     if final_config.get("estimate_memory"):
+        elapsed = time.monotonic() - started
+        provenance = build_provenance(
+            input_file=input_file,
+            model_path=model_path,
+            tokenizer_path=None,
+            device=device,
+            mode="estimate_only",
+            processing_time_seconds=elapsed,
+        )
         return {
             "memory_estimates": memory_est,
             "memory_stats": memory_est,
             "metadata": data,
             "output_files": {},
             "config": final_config,
-            "num_sequences": len(data)
+            "num_sequences": len(data),
+            "provenance": provenance,
         }
 
     # Load model
     print("Loading DNABERT model...")
-    model_path = Path(final_config.get("model_path", DEFAULT_MODEL_PATH))
     model, tokenizer = load_dnabert_model(model_path, final_config, device)
+    tokenizer_path = resolve_tokenizer_path(model_path, final_config)
 
     # Extract embeddings
     print("Extracting embeddings...")
     embeddings, attention_weights = extract_embeddings_optimized(
         model, tokenizer, prepared_sequences, final_config, device
+    )
+    elapsed = time.monotonic() - started
+    provenance = build_provenance(
+        input_file=input_file,
+        model_path=model_path,
+        tokenizer_path=tokenizer_path,
+        device=device,
+        mode="full",
+        processing_time_seconds=elapsed,
+        model_revision=final_config.get("model_revision"),
+        model_source=final_config.get("model_source"),
     )
 
     # Save results
@@ -143,7 +176,8 @@ def run_dna_embedding_v2(
             output_file,
             save_format=final_config["save_format"],
             attention_weights=attention_weights,
-            config=final_config
+            config=final_config,
+            provenance=provenance,
         )
         print(f"Results saved to: {output_file}")
 
@@ -152,7 +186,8 @@ def run_dna_embedding_v2(
         "metadata": data,
         "output_files": saved_files,
         "config": final_config,
-        "memory_stats": memory_est
+        "memory_stats": memory_est,
+        "provenance": provenance,
     }
 
 

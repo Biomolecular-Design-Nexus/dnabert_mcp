@@ -134,7 +134,8 @@ mamba run -p ./env_py36 python scripts/dna_sequence_embedding.py \
 
 **Parameters:**
 - `--input, -i`: Path to TSV file with DNA sequences (required)
-- `--output, -o`: Output directory for results (default: auto-generated)
+- `--output, -o`: New output directory; when omitted, results are returned
+  in memory and no output files are written
 - `--batch-size`: Processing batch size (default: 32)
 - `--pooling`: Pooling strategy: "cls", "mean", "max" (default: "cls")
 - `--kmer`: K-mer size: 3, 4, 5, 6 (default: 6)
@@ -412,7 +413,8 @@ Use extract_dna_embeddings_v2 to process @examples/data/ft/6/dev.tsv with batch 
 **Expected Output:**
 - `embeddings.npy`: 1,000 × 768 embedding matrix
 - `sequence_metadata.csv`: Sequence information with indices
-- `extraction_params.json`: Configuration and timing details
+- `extraction_params.json`: Configuration, timing, input/model/tokenizer
+  checksums, resolved device, and pinned revision provenance
 
 ### Example 2: Large Dataset Processing
 

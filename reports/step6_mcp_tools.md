@@ -62,7 +62,7 @@ All async operations use these tools for tracking and management:
     "params": "/path/to/extraction_params.json"
   },
   "config": {...},
-  "processing_time": "2.3 minutes"
+  "processing_time": 2.3
 }
 ```
 
@@ -310,7 +310,7 @@ The server uses configuration from `configs/dna_embedding_config.json`:
 - **Main Server**: Runs in `env` environment (Python 3.10, fastmcp, loguru)
 - **Script Execution**: Uses `env_py36` environment (Python 3.6, torch 1.7.1, DNABERT dependencies)
 - **Job Directory**: `jobs/` for persistent job storage
-- **Output Directory**: User-specified or auto-generated
+- **Output Directory**: User-specified; omission performs no writes
 
 ---
 

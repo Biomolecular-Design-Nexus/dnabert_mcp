@@ -161,13 +161,8 @@ def load_dnabert_model(
     try:
         from transformers import BertTokenizer, BertModel, BertConfig
 
-        # Load tokenizer
         kmer = config.get("kmer", 6)
-        tokenizer_path = repo_path / "transformers" / "dnabert-config" / f"bert-config-{kmer}"
-
-        if not tokenizer_path.exists():
-            # Fallback to model directory
-            tokenizer_path = model_path
+        tokenizer_path = resolve_tokenizer_path(model_path, config, repo_path)
 
         tokenizer = BertTokenizer.from_pretrained(
             str(tokenizer_path),
@@ -195,6 +190,25 @@ def load_dnabert_model(
         # Clean up sys.path
         if repo_str in sys.path:
             sys.path.remove(repo_str)
+
+
+def resolve_tokenizer_path(model_path, config, repo_path=None):
+    """Resolve the tokenizer directory exactly as model loading does."""
+    model_path = Path(model_path)
+    if repo_path is None:
+        repo_path = Path(__file__).parent.parent.parent / "repo" / "DNABERT" / "src"
+    else:
+        repo_path = Path(repo_path)
+
+    tokenizer_path = (
+        repo_path
+        / "transformers"
+        / "dnabert-config"
+        / "bert-config-{}".format(config.get("kmer", 6))
+    )
+    if not tokenizer_path.exists():
+        tokenizer_path = model_path
+    return tokenizer_path
 
 
 def validate_model_config(config: Dict[str, Any]) -> Dict[str, Any]:

@@ -18,6 +18,7 @@ def _serialize_result(result, elapsed):
         "output_files": result.get("output_files", {}),
         "num_sequences": len(metadata) if metadata is not None else None,
         "processing_time": round(elapsed, 3),
+        "provenance": result.get("provenance"),
     }
     if embeddings is not None:
         response["embeddings_shape"] = list(embeddings.shape)

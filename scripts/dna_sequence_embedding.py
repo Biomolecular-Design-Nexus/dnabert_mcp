@@ -19,6 +19,7 @@ Example:
 import argparse
 import sys
 import json
+import time
 from pathlib import Path
 from typing import Union, Optional, Dict, Any, List
 
@@ -29,7 +30,8 @@ import torch
 
 from lib.config import load_embedding_config
 from lib.dna_utils import prepare_sequences_for_dnabert
-from lib.model_utils import validate_model_config
+from lib.model_utils import resolve_tokenizer_path, validate_model_config
+from lib.provenance import build_provenance
 
 # ==============================================================================
 # Configuration (extracted from use case)
@@ -53,6 +55,7 @@ DEFAULT_PATHS = {
     "tokenizer_config": MCP_ROOT / "repo" / "DNABERT" / "src" / "transformers" / "dnabert-config",
     "data": MCP_ROOT / "examples" / "data"
 }
+REPO_SRC = MCP_ROOT / "repo" / "DNABERT" / "src"
 
 # ==============================================================================
 # Inlined Utility Functions (simplified from repo)
@@ -97,7 +100,8 @@ def load_tsv_sequences(file_path: Path) -> pd.DataFrame:
 
 def save_results(embeddings: np.ndarray, metadata: pd.DataFrame,
                 output_dir: Path, config: Dict[str, Any],
-                attention_weights: Optional[np.ndarray] = None) -> Dict[str, str]:
+                attention_weights: Optional[np.ndarray] = None,
+                provenance: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
     """Save embeddings and metadata. Simplified from repo."""
     output_dir = Path(output_dir)
     if output_dir.exists():
@@ -139,7 +143,8 @@ def save_results(embeddings: np.ndarray, metadata: pd.DataFrame,
         "config": config,
         "embedding_shape": list(embeddings.shape),
         "attention_shape": list(attention_weights.shape) if attention_weights is not None else None,
-        "num_sequences": len(metadata)
+        "num_sequences": len(metadata),
+        "provenance": provenance,
     }
     with open(params_file, 'w') as f:
         json.dump(params, f, indent=2)
@@ -164,7 +169,7 @@ def load_dnabert_model(model_path: Path, config: Dict[str, Any], device: torch.d
     """Load DNABERT model and tokenizer with lazy repo import."""
 
     # Lazy import from repo (required for DNABERT)
-    repo_src = MCP_ROOT / "repo" / "DNABERT" / "src"
+    repo_src = REPO_SRC
     if not repo_src.exists():
         raise RuntimeError(f"DNABERT repository not found at {repo_src}")
 
@@ -174,10 +179,7 @@ def load_dnabert_model(model_path: Path, config: Dict[str, Any], device: torch.d
         from transformers import BertTokenizer, BertModel, BertConfig
 
         # Load tokenizer
-        tokenizer_path = DEFAULT_PATHS["tokenizer_config"] / f"bert-config-{config['kmer']}"
-        if not tokenizer_path.exists():
-            # Fallback to model directory
-            tokenizer_path = model_path
+        tokenizer_path = resolve_tokenizer_path(model_path, config, repo_src)
 
         tokenizer = BertTokenizer.from_pretrained(
             str(tokenizer_path),
@@ -236,6 +238,8 @@ def run_dna_embedding(
         >>> result = run_dna_embedding("data.tsv", "outputs/")
         >>> embeddings = result['embeddings']  # Shape: [N, 768]
     """
+    started = time.monotonic()
+
     # Setup configuration
     input_file = Path(input_file)
     final_config = {**DEFAULT_CONFIG, **(config or {}), **kwargs}
@@ -253,11 +257,12 @@ def run_dna_embedding(
 
     # Load model
     print("Loading DNABERT model...")
-    model_path = DEFAULT_PATHS["model"]
+    model_path = Path(final_config.get("model_path", DEFAULT_PATHS["model"]))
     if not model_path.exists():
         raise FileNotFoundError(f"DNABERT model not found at {model_path}")
 
     model, tokenizer = load_dnabert_model(model_path, final_config, device)
+    tokenizer_path = resolve_tokenizer_path(model_path, final_config, REPO_SRC)
 
     # Extract embeddings
     print("Extracting embeddings...")
@@ -270,13 +275,29 @@ def run_dna_embedding(
     embeddings, attention_weights = extract_embeddings_batch(
         model, tokenizer, prepared_sequences, final_config, device
     )
+    elapsed = time.monotonic() - started
+    provenance = build_provenance(
+        input_file=input_file,
+        model_path=model_path,
+        tokenizer_path=tokenizer_path,
+        device=device,
+        mode="full",
+        processing_time_seconds=elapsed,
+        model_revision=final_config.get("model_revision"),
+        model_source=final_config.get("model_source"),
+    )
 
     # Save results if output path provided
     saved_files = {}
     if output_file:
         print("Saving results...")
         saved_files = save_results(
-            embeddings, data, Path(output_file), final_config, attention_weights
+            embeddings,
+            data,
+            Path(output_file),
+            final_config,
+            attention_weights,
+            provenance,
         )
         print(f"Results saved to: {output_file}")
 
@@ -284,7 +305,8 @@ def run_dna_embedding(
         "embeddings": embeddings,
         "metadata": data,
         "output_files": saved_files,
-        "config": final_config
+        "config": final_config,
+        "provenance": provenance,
     }
 
 def extract_embeddings_batch(
