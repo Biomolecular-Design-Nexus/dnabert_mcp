@@ -373,11 +373,19 @@ These tools return a job_id for tracking (> 10 minutes):
 
 ### Placeholder Tools (Future Implementation)
 
-These tools return helpful error messages indicating future implementation:
+These tools raise MCP protocol errors prefixed with `NOT_IMPLEMENTED`, rather
+than reporting a successful call or an unrelated dependency failure:
 
 - `generate_dna_sequences` - DNA sequence generation from prompts
 - `predict_variant_effects` - Genomic variant pathogenicity prediction
 - `score_sequences` - DNA sequence quality scoring
+- `submit_dna_generation` - Background DNA sequence generation
+- `submit_variant_effect_prediction` - Background variant-effect prediction
+- `submit_sequence_embeddings` - Background layer-specific embedding extraction
+- `submit_sequence_scoring` - Background large-scale sequence scoring
+- `submit_phage_genome_design` - Background phage genome design
+- `submit_batch_dna_generation` - Background batch DNA generation
+- `submit_batch_sequence_analysis` - Background combined sequence analysis
 
 ---
 

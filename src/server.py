@@ -94,6 +94,13 @@ def _run_sync_embedding(tool_name: str, arguments: Dict[str, Any]) -> Dict[str, 
         raise ToolError(result.get("error", "Embedding failed"))
     return result
 
+
+def _not_implemented(tool_name: str, alternative: str) -> None:
+    """Raise a consistent MCP protocol error for future tools."""
+    raise ToolError(
+        f"NOT_IMPLEMENTED: {tool_name} is not implemented. {alternative}"
+    )
+
 # ==============================================================================
 # Job Management Tools (for async operations)
 # ==============================================================================
@@ -190,18 +197,10 @@ def generate_dna_sequences(
     Returns:
         Dictionary with generated sequences and metadata
     """
-    try:
-        # Import the script's main function
-        from dna_sequence_embedding import run_dna_embedding
-
-        # For now, return a placeholder - this would be implemented with actual generation logic
-        return {
-            "status": "error",
-            "error": "DNA sequence generation not yet implemented. Use extract_dna_embeddings for existing sequences."
-        }
-    except Exception as e:
-        logger.error(f"DNA generation failed: {e}")
-        return {"status": "error", "error": str(e)}
+    _not_implemented(
+        "generate_dna_sequences",
+        "Use extract_dna_embeddings for existing sequences.",
+    )
 
 @mcp.tool()
 def predict_variant_effects(
@@ -225,10 +224,10 @@ def predict_variant_effects(
     Returns:
         Dictionary with variant predictions and pathogenicity scores
     """
-    return {
-        "status": "error",
-        "error": "Variant effect prediction not yet implemented. Use extract_dna_embeddings for sequence analysis."
-    }
+    _not_implemented(
+        "predict_variant_effects",
+        "Use extract_dna_embeddings for sequence analysis.",
+    )
 
 @mcp.tool()
 def score_sequences(
@@ -252,10 +251,10 @@ def score_sequences(
     Returns:
         Dictionary with sequence likelihood scores and statistics
     """
-    return {
-        "status": "error",
-        "error": "Sequence scoring not yet implemented. Use extract_dna_embeddings for sequence analysis."
-    }
+    _not_implemented(
+        "score_sequences",
+        "Use extract_dna_embeddings for sequence analysis.",
+    )
 
 @mcp.tool()
 def extract_dna_embeddings(
@@ -385,10 +384,10 @@ def submit_dna_generation(
         - get_job_result(job_id) to get results when completed
         - get_job_log(job_id) to see execution logs
     """
-    return {
-        "status": "error",
-        "error": "DNA sequence generation not yet implemented. Use submit_dna_embeddings for existing sequences."
-    }
+    _not_implemented(
+        "submit_dna_generation",
+        "Use submit_dna_embeddings for existing sequences.",
+    )
 
 @mcp.tool()
 def submit_variant_effect_prediction(
@@ -412,10 +411,10 @@ def submit_variant_effect_prediction(
     Returns:
         Dictionary with job_id for tracking the prediction job
     """
-    return {
-        "status": "error",
-        "error": "Variant effect prediction not yet implemented. Use submit_dna_embeddings for sequence analysis."
-    }
+    _not_implemented(
+        "submit_variant_effect_prediction",
+        "Use submit_dna_embeddings for sequence analysis.",
+    )
 
 @mcp.tool()
 def submit_sequence_embeddings(
@@ -439,10 +438,10 @@ def submit_sequence_embeddings(
     Returns:
         Dictionary with job_id for tracking the embeddings extraction
     """
-    return {
-        "status": "error",
-        "error": "Sequence embeddings layer extraction not yet implemented. Use submit_dna_embeddings for standard embeddings."
-    }
+    _not_implemented(
+        "submit_sequence_embeddings",
+        "Use submit_dna_embeddings for standard embeddings.",
+    )
 
 @mcp.tool()
 def submit_sequence_scoring(
@@ -466,10 +465,10 @@ def submit_sequence_scoring(
     Returns:
         Dictionary with job_id for tracking the scoring job
     """
-    return {
-        "status": "error",
-        "error": "Large-scale sequence scoring not yet implemented. Use submit_dna_embeddings for embeddings-based analysis."
-    }
+    _not_implemented(
+        "submit_sequence_scoring",
+        "Use submit_dna_embeddings for embeddings-based analysis.",
+    )
 
 @mcp.tool()
 def submit_dna_embeddings(
@@ -594,10 +593,10 @@ def submit_phage_genome_design(
     Returns:
         Dictionary with job_id for tracking the design job
     """
-    return {
-        "status": "error",
-        "error": "Phage genome design not yet implemented. This would require additional genome generation models."
-    }
+    _not_implemented(
+        "submit_phage_genome_design",
+        "This requires additional genome-generation models.",
+    )
 
 @mcp.tool()
 def submit_batch_dna_generation(
@@ -623,10 +622,10 @@ def submit_batch_dna_generation(
     Returns:
         Dictionary with job_id for tracking the batch job
     """
-    return {
-        "status": "error",
-        "error": "Batch DNA generation not yet implemented. Use submit_batch_dna_embeddings for existing sequences."
-    }
+    _not_implemented(
+        "submit_batch_dna_generation",
+        "Use submit_batch_dna_embeddings for existing sequences.",
+    )
 
 @mcp.tool()
 def submit_batch_sequence_analysis(
@@ -650,10 +649,10 @@ def submit_batch_sequence_analysis(
     Returns:
         Dictionary with job_id for tracking the batch analysis
     """
-    return {
-        "status": "error",
-        "error": "Batch sequence analysis not yet implemented. Use submit_batch_dna_embeddings for embeddings on multiple files."
-    }
+    _not_implemented(
+        "submit_batch_sequence_analysis",
+        "Use submit_batch_dna_embeddings for embeddings on multiple files.",
+    )
 
 @mcp.tool()
 def submit_batch_dna_embeddings(
