@@ -2,6 +2,23 @@
 
 This directory documents all fixes applied to the DNABERT use case scripts during Step 4 execution.
 
+## Pinned DNABERT use-case patch
+
+`dnabert-usecase-fixes.patch` is applied by `quick_setup.sh` after checking out
+the pinned DNABERT commit. It fixes two defects in the upstream use-case code:
+
+- `examples/run_finetune.py`: write `eval_results.txt` directly in the output
+  directory instead of an invalid nested path when the directory name contains
+  `checkpoint`.
+- `examples/run_finetune.py`: use the explicitly supplied local tokenizer for
+  visualization/ensemble paths instead of resolving the network `dnaN`
+  shortcuts.
+- `motif/motif_utils.py`: return an empty motif list when no candidate motifs
+  exist instead of iterating an uninitialized Aho-Corasick automaton.
+
+`quick_setup.sh` checks for an already-applied patch and leaves the clone
+unchanged on repeat runs.
+
 ## Fixed Scripts
 
 ### `examples/use_case_6_sequence_embedding.py`

@@ -1,0 +1,44 @@
+diff --git a/examples/run_finetune.py b/examples/run_finetune.py
+index 8c16061..bba4d7c 100755
+--- a/examples/run_finetune.py
++++ b/examples/run_finetune.py
+@@ -453,7 +453,7 @@ def evaluate(args, model, tokenizer, prefix="", evaluate=True):
+             eval_output_dir = args.result_dir
+             if not os.path.exists(args.result_dir): 
+                 os.makedirs(args.result_dir)
+-        output_eval_file = os.path.join(eval_output_dir, prefix, "eval_results.txt")
++        output_eval_file = os.path.join(eval_output_dir, "eval_results.txt")
+         with open(output_eval_file, "a") as writer:
+ 
+             if args.task_name[:3] == "dna":
+@@ -1167,7 +1167,7 @@ def main():
+             #output_dir = os.path.join(output_dir, checkpoint_name)
+             
+             tokenizer = tokenizer_class.from_pretrained(
+-                "dna"+str(kmer),
++                args.tokenizer_name if args.tokenizer_name else output_dir,
+                 do_lower_case=args.do_lower_case,
+                 cache_dir=args.cache_dir if args.cache_dir else None,
+             )
+@@ -1206,7 +1206,7 @@ def main():
+         for kmer in range(3,7):
+             output_dir = os.path.join(args.output_dir, str(kmer))
+             tokenizer = tokenizer_class.from_pretrained(
+-                "dna"+str(kmer),
++                args.tokenizer_name if args.tokenizer_name else output_dir,
+                 do_lower_case=args.do_lower_case,
+                 cache_dir=args.cache_dir if args.cache_dir else None,
+             )
+diff --git a/motif/motif_utils.py b/motif/motif_utils.py
+index 02bb91c..7351190 100755
+--- a/motif/motif_utils.py
++++ b/motif/motif_utils.py
+@@ -230,6 +230,8 @@ def filter_motifs(pos_seqs, neg_seqs, motifs, cutoff=0.05, return_idx=False, **k
+     list of filtered motifs (or indices of the motifs)
+ 
+     """ 
++    if not motifs:
++        return []
+     pvals = motifs_hypergeom_test(pos_seqs, neg_seqs, motifs, **kwargs)
+     if return_idx:
+         return [i for i, pval in enumerate(pvals) if pval < cutoff]

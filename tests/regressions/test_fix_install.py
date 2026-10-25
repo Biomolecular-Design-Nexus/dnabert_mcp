@@ -24,6 +24,9 @@ class QuickSetupTests(unittest.TestCase):
         git.write_text(
             "#!/bin/bash\n"
             'echo "git $*" >> "$FAKE_COMMAND_LOG"\n'
+            'if [[ "$*" == *"apply --reverse --check"* ]]; then\n'
+            "  exit 1\n"
+            "fi\n"
             'if [ "$1" = "clone" ]; then\n'
             '  target="${@: -1}"\n'
             '  mkdir -p "$target/src"\n'
@@ -59,6 +62,7 @@ class QuickSetupTests(unittest.TestCase):
         shutil.copy2(PROJECT_ROOT / "quick_setup.sh", root / "quick_setup.sh")
         shutil.copy2(PROJECT_ROOT / "requirements-main.txt", root / "requirements-main.txt")
         shutil.copy2(PROJECT_ROOT / "requirements-py36.txt", root / "requirements-py36.txt")
+        shutil.copytree(PROJECT_ROOT / "patches", root / "patches")
         if with_repo:
             repo = root / "repo" / "DNABERT"
             repo.mkdir(parents=True)
@@ -102,6 +106,8 @@ class QuickSetupTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
         self.assertIn("git clone https://example.invalid/DNABERT.git", commands)
         self.assertIn("git -C repo/DNABERT checkout deadbeef", commands)
+        self.assertIn("git -C repo/DNABERT apply", commands)
+        self.assertIn("dnabert-usecase-fixes.patch", commands)
 
 
 if __name__ == "__main__":
