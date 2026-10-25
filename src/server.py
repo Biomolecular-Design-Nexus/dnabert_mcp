@@ -183,7 +183,7 @@ def generate_dna_sequences(
     output_file: Optional[str] = None
 ) -> dict:
     """
-    Generate DNA sequences from prompts using Evo2 models.
+    [NOT IMPLEMENTED] DNA sequence generation is unavailable.
 
     Fast operation suitable for generating short sequences (<1000 bases).
     For large-scale generation, use submit_dna_generation.
@@ -210,7 +210,7 @@ def predict_variant_effects(
     max_variants: int = 100
 ) -> dict:
     """
-    Predict variant pathogenicity effects for small variant sets.
+    [NOT IMPLEMENTED] Variant pathogenicity prediction is unavailable.
 
     Fast operation suitable for <100 variants. For large variant sets,
     use submit_variant_effect_prediction.
@@ -237,7 +237,7 @@ def score_sequences(
     max_sequences: int = 50
 ) -> dict:
     """
-    Score DNA sequences for quality assessment (small batches).
+    [NOT IMPLEMENTED] DNA sequence quality scoring is unavailable.
 
     Fast operation suitable for <50 sequences. For large-scale scoring,
     use submit_sequence_scoring.
@@ -366,7 +366,7 @@ def submit_dna_generation(
     job_name: Optional[str] = None
 ) -> dict:
     """
-    Submit DNA sequence generation for background processing.
+    [NOT IMPLEMENTED] Background DNA sequence generation is unavailable.
 
     This operation may take more than 10 minutes for large sequences.
     Use get_job_status() to monitor progress and get_job_result() to retrieve results.
@@ -397,7 +397,7 @@ def submit_variant_effect_prediction(
     job_name: Optional[str] = None
 ) -> dict:
     """
-    Submit variant effect prediction for large variant sets (background processing).
+    [NOT IMPLEMENTED] Background variant effect prediction is unavailable.
 
     This operation may take more than 10 minutes for large variant sets.
     Suitable for processing hundreds to thousands of variants.
@@ -424,7 +424,7 @@ def submit_sequence_embeddings(
     job_name: Optional[str] = None
 ) -> dict:
     """
-    Submit sequence embeddings extraction for background processing.
+    [NOT IMPLEMENTED] Layer-specific embedding extraction is unavailable.
 
     This operation extracts deep learning embeddings from DNA sequences.
     Can take >10 minutes for large sequence sets.
@@ -451,7 +451,7 @@ def submit_sequence_scoring(
     job_name: Optional[str] = None
 ) -> dict:
     """
-    Submit large-scale sequence scoring for background processing.
+    [NOT IMPLEMENTED] Background sequence scoring is unavailable.
 
     This operation scores hundreds to thousands of DNA sequences.
     Can take >10 minutes for large sequence sets.
@@ -578,7 +578,7 @@ def submit_phage_genome_design(
     job_name: Optional[str] = None
 ) -> dict:
     """
-    Submit novel phage genome design for background processing.
+    [NOT IMPLEMENTED] Phage genome design is unavailable.
 
     This operation designs novel bacteriophage genomes based on a reference.
     Can take >10 minutes depending on design complexity.
@@ -606,7 +606,7 @@ def submit_batch_dna_generation(
     job_name: Optional[str] = None
 ) -> dict:
     """
-    Submit batch DNA generation for multiple prompt files.
+    [NOT IMPLEMENTED] Batch DNA sequence generation is unavailable.
 
     Processes multiple prompt files in a single job. Suitable for:
     - Processing many prompt sets at once
@@ -635,7 +635,7 @@ def submit_batch_sequence_analysis(
     job_name: Optional[str] = None
 ) -> dict:
     """
-    Submit batch sequence analysis (scoring + embeddings) for multiple files.
+    [NOT IMPLEMENTED] Combined batch sequence analysis is unavailable.
 
     Processes multiple sequence files with comprehensive analysis.
     Runs both scoring and embeddings extraction for each file.

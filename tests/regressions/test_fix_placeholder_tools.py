@@ -78,6 +78,28 @@ class PlaceholderToolTests(unittest.TestCase):
 
         self.assertEqual(asyncio.run(invoke_all()), [])
 
+    def test_placeholder_descriptions_are_marked_unimplemented(self):
+        async def descriptions():
+            tools = await server.mcp.get_tools()
+            return {
+                name: tools[name].description
+                for name in PLACEHOLDER_CALLS
+            }
+
+        missing = sorted(
+            name
+            for name, description in asyncio.run(descriptions()).items()
+            if "[NOT IMPLEMENTED]" not in description
+        )
+        self.assertEqual(missing, [])
+
+    def test_placeholder_calls_do_not_create_jobs(self):
+        jobs_dir = Path(os.environ["DNABERT_MCP_JOBS_DIR"])
+        before = set(jobs_dir.iterdir()) if jobs_dir.exists() else set()
+        self.test_every_placeholder_returns_a_protocol_error()
+        after = set(jobs_dir.iterdir()) if jobs_dir.exists() else set()
+        self.assertEqual(after, before)
+
     def test_every_placeholder_sets_protocol_is_error(self):
         async def invoke_all():
             failures = []
@@ -102,9 +124,18 @@ class PlaceholderToolTests(unittest.TestCase):
             return set((await server.mcp.get_tools()).keys())
 
         registered = asyncio.run(tool_names())
-        readme = (PROJECT_ROOT / "README.md").read_text()
-        missing = sorted(name for name in registered if f"`{name}`" not in readme)
-        self.assertEqual(missing, [])
+        for relative in ("README.md", "reports/step6_mcp_tools.md"):
+            with self.subTest(document=relative):
+                text = (PROJECT_ROOT / relative).read_text()
+                missing = sorted(
+                    name for name in registered if f"`{name}`" not in text
+                )
+                self.assertEqual(missing, [])
+
+        report = " ".join(
+            (PROJECT_ROOT / "reports/step6_mcp_tools.md").read_text().split()
+        )
+        self.assertIn("calls raise an MCP protocol error", report)
 
 
 if __name__ == "__main__":

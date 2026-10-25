@@ -99,20 +99,23 @@ Use extract_dna_embeddings_v2 with input_file "sequences.fasta" and estimate_mem
 
 ### Placeholder Tools (Future Implementation)
 
-#### generate_dna_sequences
+All placeholder tools remain visible in `tools/list`, but calls raise an MCP
+protocol error with `isError=true` and a message beginning `NOT_IMPLEMENTED:`.
+
+#### `generate_dna_sequences`
 - **Status**: ❌ Not implemented
 - **Description**: Would generate DNA sequences from prompts
-- **Current Response**: Error message directing to existing tools
+- **Current Response**: `NOT_IMPLEMENTED` protocol error directing to existing tools
 
-#### predict_variant_effects
+#### `predict_variant_effects`
 - **Status**: ❌ Not implemented
 - **Description**: Would predict variant pathogenicity
-- **Current Response**: Error message directing to existing tools
+- **Current Response**: `NOT_IMPLEMENTED` protocol error directing to existing tools
 
-#### score_sequences
+#### `score_sequences`
 - **Status**: ❌ Not implemented
 - **Description**: Would score DNA sequences for quality
-- **Current Response**: Error message directing to existing tools
+- **Current Response**: `NOT_IMPLEMENTED` protocol error directing to existing tools
 
 ---
 
@@ -195,7 +198,7 @@ Submit batch processing with input_files ["file1.tsv", "file2.fasta", "file3.tsv
 
 ### Placeholder Tools (Future Implementation)
 
-The following submit tools return error messages indicating they're not yet implemented:
+The following submit tools raise `NOT_IMPLEMENTED` MCP protocol errors:
 
 - `submit_dna_generation` - DNA sequence generation
 - `submit_variant_effect_prediction` - Variant effect prediction
@@ -258,7 +261,7 @@ For processing multiple files efficiently:
 
 ## Error Handling
 
-All tools return structured error responses:
+Business errors from implemented tools return structured error responses:
 
 ```json
 {
@@ -274,6 +277,8 @@ All tools return structured error responses:
 - **Memory error**: Insufficient memory for processing
 - **Device error**: CUDA/GPU issues
 - **Job not found**: Invalid job_id provided
+- **Not implemented**: Placeholder tools raise a protocol-level `ToolError`
+  with `isError=true` and a `NOT_IMPLEMENTED:` message prefix
 
 ---
 
@@ -362,10 +367,10 @@ fastmcp dev src/server.py
 ### Testing
 ```bash
 # Test server functions
-python test_server_functions.py
+python tests/test_server_functions.py
 
 # Test basic MCP functionality
-python test_mcp_basic.py
+python tests/test_mcp_basic.py
 ```
 
 ---
@@ -451,4 +456,9 @@ def submit_new_tool(input_file: str, job_name: str = None) -> dict:
 | `dna_embedding_v2.py` | Sync + Submit | ~2 min for 1K sequences, enhanced features | `extract_dna_embeddings_v2`, `submit_dna_embeddings_v2` |
 | Batch processing | Submit only | Multiple files, always >10 min | `submit_batch_dna_embeddings` |
 
-**Total Tools Implemented**: 12 (5 sync, 7 submit) + 5 job management = 17 total tools
+**Total Tools**: 20
+
+- 2 synchronous embedding tools
+- 3 asynchronous embedding tools
+- 5 job-management tools
+- 10 explicitly unimplemented placeholder tools
