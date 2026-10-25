@@ -299,30 +299,38 @@ class VariantAndDependencyTests(unittest.TestCase):
             [],
         )
 
-    def test_pinned_dnabert_patch_is_applicable_and_wired_into_setup(self):
-        patch = PROJECT_ROOT / "patches/dnabert-usecase-fixes.patch"
+    def test_pinned_dnabert_patch_bundle_is_applicable_and_wired_into_setup(self):
+        patches = [
+            PROJECT_ROOT / "patches/dnabert-usecase-fixes.patch",
+            PROJECT_ROOT / "patches/dnabert-p2-fixes.patch",
+        ]
         setup = (PROJECT_ROOT / "quick_setup.sh").read_text()
-        self.assertTrue(patch.is_file())
         self.assertIn("git -C repo/DNABERT apply", setup)
+        for name in ("dnabert-usecase-fixes.patch", "dnabert-p2-fixes.patch"):
+            self.assertIn(name, setup)
 
         repo = PROJECT_ROOT / "repo/DNABERT"
         self.assertTrue(repo.is_dir())
-        apply_check = subprocess.run(
-            ["git", "-C", str(repo), "apply", "--check", str(patch)],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            universal_newlines=True,
-        )
-        reverse_check = subprocess.run(
-            ["git", "-C", str(repo), "apply", "--reverse", "--check", str(patch)],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            universal_newlines=True,
-        )
-        self.assertTrue(
-            apply_check.returncode == 0 or reverse_check.returncode == 0,
-            apply_check.stderr + reverse_check.stderr,
-        )
+        for patch in patches:
+            with self.subTest(patch=patch.name):
+                self.assertTrue(patch.is_file())
+                apply_check = subprocess.run(
+                    ["git", "-C", str(repo), "apply", "--check", str(patch)],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    universal_newlines=True,
+                )
+                reverse_check = subprocess.run(
+                    ["git", "-C", str(repo), "apply", "--reverse", "--check", str(patch)],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    universal_newlines=True,
+                )
+                self.assertTrue(
+                    apply_check.returncode == 0
+                    or reverse_check.returncode == 0,
+                    apply_check.stderr + reverse_check.stderr,
+                )
 
 
 if __name__ == "__main__":

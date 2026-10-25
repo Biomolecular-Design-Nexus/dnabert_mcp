@@ -108,6 +108,93 @@ class QuickSetupTests(unittest.TestCase):
         self.assertIn("git -C repo/DNABERT checkout deadbeef", commands)
         self.assertIn("git -C repo/DNABERT apply", commands)
         self.assertIn("dnabert-usecase-fixes.patch", commands)
+        self.assertIn("dnabert-p2-fixes.patch", commands)
+
+
+class QuickSetupPatchStateTests(unittest.TestCase):
+    PINNED_COMMIT = "b6da04ec9a7d4e53efe5b33a6ce1a21c0e7ac413"
+
+    def prepare_fixture(self, root):
+        shutil.copy2(PROJECT_ROOT / "quick_setup.sh", root / "quick_setup.sh")
+        shutil.copy2(
+            PROJECT_ROOT / "requirements-main.txt",
+            root / "requirements-main.txt",
+        )
+        shutil.copy2(
+            PROJECT_ROOT / "requirements-py36.txt",
+            root / "requirements-py36.txt",
+        )
+        shutil.copytree(PROJECT_ROOT / "patches", root / "patches")
+        repo = root / "repo" / "DNABERT"
+        repo.parent.mkdir()
+        subprocess.run(
+            [
+                "git", "clone", "--no-hardlinks",
+                str(PROJECT_ROOT / "repo" / "DNABERT"), str(repo),
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        for env_name in ("env", "env_py36"):
+            env_bin = root / env_name / "bin"
+            env_bin.mkdir(parents=True)
+            (env_bin / "python").symlink_to(sys.executable)
+            pip = env_bin / "pip"
+            pip.write_text(
+                "#!/bin/bash\n"
+                'echo "pip $*" >> "$FAKE_COMMAND_LOG"\n'
+                "exit 0\n"
+            )
+            pip.chmod(0o755)
+
+    def run_setup(self, root):
+        log = root / "commands.log"
+        env = os.environ.copy()
+        env["FAKE_COMMAND_LOG"] = str(log)
+        env["DNABERT_COMMIT"] = self.PINNED_COMMIT
+        completed = subprocess.run(
+            ["bash", "quick_setup.sh"],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        return completed, log.read_text() if log.exists() else ""
+
+    def test_fresh_install_and_repeated_run_are_idempotent(self):
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            root = Path(tmp)
+            self.prepare_fixture(root)
+            first, _ = self.run_setup(root)
+            self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+            finetune = (root / "repo/DNABERT/examples/run_finetune.py").read_text()
+            snp = (root / "repo/DNABERT/SNP/SNP.py").read_text()
+            self.assertIn("args.do_train and args.max_steps <= 0", finetune)
+            self.assertIn("sep='\\t', index=False", snp)
+
+            second, _ = self.run_setup(root)
+            self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+            self.assertEqual(second.stdout.count("already applied"), 2)
+
+    def test_first_patch_only_installation_upgrades_cleanly(self):
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            root = Path(tmp)
+            self.prepare_fixture(root)
+            base_patch = root / "patches/dnabert-usecase-fixes.patch"
+            subprocess.run(
+                ["git", "-C", str(root / "repo/DNABERT"), "apply", str(base_patch)],
+                check=True,
+            )
+            completed, _ = self.run_setup(root)
+            self.assertEqual(
+                completed.returncode, 0, completed.stdout + completed.stderr
+            )
+            finetune = (root / "repo/DNABERT/examples/run_finetune.py").read_text()
+            snp = (root / "repo/DNABERT/SNP/SNP.py").read_text()
+            self.assertIn("args.do_train and args.max_steps <= 0", finetune)
+            self.assertIn("sep='\\t', index=False", snp)
 
 
 if __name__ == "__main__":

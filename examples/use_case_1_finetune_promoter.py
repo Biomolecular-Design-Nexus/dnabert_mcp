@@ -18,6 +18,7 @@ Environment: env_py36
 """
 
 import argparse
+import math
 import os
 import sys
 import logging
@@ -50,7 +51,7 @@ def parse_args():
     parser.add_argument("--output_dir", type=str, required=True,
                         help="Output directory for fine-tuned model")
     parser.add_argument("--num_train_epochs", type=float, default=5.0,
-                        help="Number of training epochs")
+                        help="Whole number of training epochs (minimum 1)")
     parser.add_argument("--per_gpu_train_batch_size", type=int, default=32,
                         help="Training batch size per GPU")
     parser.add_argument("--per_gpu_eval_batch_size", type=int, default=32,
@@ -82,8 +83,19 @@ def parse_args():
 
     return parser.parse_args()
 
+def validate_num_train_epochs(value):
+    """Reject epoch counts the pinned DNABERT training loop cannot honor."""
+    epochs = float(value)
+    if not math.isfinite(epochs) or epochs < 1 or not epochs.is_integer():
+        raise ValueError(
+            "--num_train_epochs must be a whole number >= 1 for pinned DNABERT"
+        )
+
+
 def validate_inputs(args):
     """Validate input arguments and files."""
+
+    validate_num_train_epochs(args.num_train_epochs)
 
     # Check model path
     if not os.path.exists(args.model_path):

@@ -2,10 +2,12 @@
 
 This directory documents all fixes applied to the DNABERT use case scripts during Step 4 execution.
 
-## Pinned DNABERT use-case patch
+## Pinned DNABERT patch bundle
 
-`dnabert-usecase-fixes.patch` is applied by `quick_setup.sh` after checking out
-the pinned DNABERT commit. It fixes two defects in the upstream use-case code:
+`quick_setup.sh` applies two ordered patches after checking out the pinned
+DNABERT commit:
+
+1. `dnabert-usecase-fixes.patch` fixes the original use-case defects:
 
 - `examples/run_finetune.py`: write `eval_results.txt` directly in the output
   directory instead of an invalid nested path when the directory name contains
@@ -16,8 +18,18 @@ the pinned DNABERT commit. It fixes two defects in the upstream use-case code:
 - `motif/motif_utils.py`: return an empty motif list when no candidate motifs
   exist instead of iterating an uninitialized Aho-Corasick automaton.
 
-`quick_setup.sh` checks for an already-applied patch and leaves the clone
-unchanged on repeat runs.
+2. `dnabert-p2-fixes.patch` is incremental so existing installations with only
+   the first patch can upgrade without discarding their checkout:
+
+- `examples/run_finetune.py`: reject non-integer or sub-one training epoch
+  counts before model loading instead of failing later with `ZeroDivisionError`;
+  `--max_steps` continues to override the unused epoch count.
+- `SNP/SNP.py`: serialize `mutations.tsv` without the DataFrame index, producing
+  the documented seven-column schema.
+
+For each patch, `quick_setup.sh` accepts either the clean base (forward apply)
+or an already-applied checkout (reverse check), and rejects an ambiguous or
+conflicting state.
 
 ## Fixed Scripts
 

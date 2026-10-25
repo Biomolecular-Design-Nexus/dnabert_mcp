@@ -42,13 +42,21 @@ if [ ! -d "$ROOT/repo/DNABERT" ]; then
 fi
 git -C repo/DNABERT checkout "$DNABERT_COMMIT"
 
-DNABERT_PATCH="$ROOT/patches/dnabert-usecase-fixes.patch"
-if git -C repo/DNABERT apply --reverse --check "$DNABERT_PATCH" >/dev/null 2>&1; then
-    echo "DNABERT use-case patch already applied"
-else
-    git -C repo/DNABERT apply "$DNABERT_PATCH"
-    echo "Applied DNABERT use-case compatibility patch"
-fi
+DNABERT_PATCHES=(
+  "$ROOT/patches/dnabert-usecase-fixes.patch"
+  "$ROOT/patches/dnabert-p2-fixes.patch"
+)
+for DNABERT_PATCH in "${DNABERT_PATCHES[@]}"; do
+    if git -C repo/DNABERT apply --reverse --check "$DNABERT_PATCH" >/dev/null 2>&1; then
+        echo "DNABERT patch already applied: $(basename "$DNABERT_PATCH")"
+    elif git -C repo/DNABERT apply --check "$DNABERT_PATCH" >/dev/null 2>&1; then
+        git -C repo/DNABERT apply "$DNABERT_PATCH"
+        echo "Applied DNABERT patch: $(basename "$DNABERT_PATCH")"
+    else
+        echo "DNABERT patch cannot be applied or reversed: $DNABERT_PATCH" >&2
+        exit 1
+    fi
+done
 
 "$ROOT/env/bin/pip" install --requirement "$ROOT/requirements-main.txt"
 "$ROOT/env_py36/bin/pip" install --requirement "$ROOT/requirements-py36.txt"

@@ -39,7 +39,7 @@ python examples/use_case_1_finetune_promoter.py \
     --model_path /path/to/pretrained/dnabert-6 \
     --data_dir examples/data/ft/6 \
     --output_dir ./fine_tuned_model \
-    --num_train_epochs 3
+    --num_train_epochs 3  # Must be a whole number >= 1
 ```
 
 ### 2. Make Predictions
