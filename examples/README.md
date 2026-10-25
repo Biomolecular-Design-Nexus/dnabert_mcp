@@ -113,6 +113,10 @@ All scripts require the `env_py36` environment with:
 - BioPython
 - NumPy, Pandas
 - Scikit-learn (for embedding analysis)
+- Statsmodels and pyahocorasick (for motif analysis)
+
+The wrappers use the absolute interpreter path and the local model tokenizer;
+they do not fetch the `dnaN` tokenizer shortcuts from the network.
 
 ## Data Format
 

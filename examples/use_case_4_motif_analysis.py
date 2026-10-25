@@ -24,6 +24,8 @@ import numpy as np
 import pandas as pd
 from pathlib import Path
 
+from usecase_utils import PROJECT_ROOT, python_command, run_command
+
 # Setup logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -81,7 +83,6 @@ def build_command(args):
     """Build the motif analysis command."""
 
     cmd_parts = [
-        "python", "repo/DNABERT/motif/find_motifs.py",
         "--data_dir", args.data_dir,
         "--predict_dir", args.predict_dir,
         "--window_size", str(args.window_size),
@@ -97,7 +98,7 @@ def build_command(args):
     if args.verbose:
         cmd_parts.append("--verbose")
 
-    return cmd_parts
+    return python_command("repo/DNABERT/motif/find_motifs.py", cmd_parts)
 
 def analyze_motif_results(output_dir):
     """Analyze generated motif results."""
@@ -215,10 +216,7 @@ def main():
         logger.info("Executing motif analysis command:")
         logger.info(" ".join(cmd))
 
-        # Run motif analysis
-        import subprocess
-
-        result = subprocess.run(cmd, capture_output=True, text=True, cwd=".")
+        result = run_command(cmd, cwd=PROJECT_ROOT)
 
         if result.returncode == 0:
             logger.info("Motif analysis completed successfully!")

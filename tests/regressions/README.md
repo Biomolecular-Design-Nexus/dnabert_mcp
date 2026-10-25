@@ -1,6 +1,7 @@
-# Round 1 Audit Regressions
+# DNABERT MCP Audit Regressions
 
-These tests cover the P0/P1 defects from the first DNABERT MCP audit.
+These tests cover the P0/P1 defects from the first DNABERT MCP audit and the
+cycle-2 use-case defects `BUG-DNABERT-021..026`.
 
 Run with the documented project environments:
 
@@ -17,4 +18,6 @@ tests/regressions/run_all.sh
 ```
 
 The suites use temporary directories and stub models for fast deterministic
-coverage. Real-model checks are recorded under the audit evidence directory.
+coverage. `test_fix_usecases.py` also verifies the pinned DNABERT patch and the
+Python 3.6-compatible wrapper contract. Real-model checks are recorded under the
+audit evidence directory.

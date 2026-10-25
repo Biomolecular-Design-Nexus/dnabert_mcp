@@ -25,6 +25,8 @@ import numpy as np
 import pandas as pd
 from pathlib import Path
 
+from usecase_utils import PROJECT_ROOT, python_command, run_command
+
 # Setup logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -100,9 +102,8 @@ def build_command(args):
     """Build the DNABERT visualization command."""
 
     cmd_parts = [
-        "python", "repo/DNABERT/examples/run_finetune.py",
         "--model_type", "dna",
-        f"--tokenizer_name=dna{args.kmer}",
+        "--tokenizer_name", str(Path(args.model_path).resolve()),
         "--model_name_or_path", args.model_path,
         "--task_name", "dnaprom",
         "--do_visualize",
@@ -119,21 +120,29 @@ def build_command(args):
     if args.fp16:
         cmd_parts.append("--fp16")
 
-    return cmd_parts
+    return python_command("repo/DNABERT/examples/run_finetune.py", cmd_parts)
 
 def analyze_attention_scores(output_dir, data_dir):
     """Analyze generated attention scores."""
 
     # Look for attention score files
     attention_files = []
+    expected_file = Path(output_dir) / "atten.npy"
+    if expected_file.is_file():
+        attention_files.append(str(expected_file))
     for root, dirs, files in os.walk(output_dir):
         for file in files:
-            if 'attention' in file.lower() or 'attentions' in file:
-                attention_files.append(os.path.join(root, file))
+            candidate = os.path.join(root, file)
+            if candidate not in attention_files and (
+                file == "atten.npy"
+                or 'attention' in file.lower()
+                or 'attentions' in file.lower()
+            ):
+                attention_files.append(candidate)
 
     if not attention_files:
         logger.warning("No attention files found in output directory")
-        return
+        return None
 
     logger.info(f"Found {len(attention_files)} attention-related files:")
     for file in attention_files:
@@ -146,12 +155,22 @@ def analyze_attention_scores(output_dir, data_dir):
             if first_file.endswith('.npy'):
                 attention_data = np.load(first_file)
                 logger.info(f"Attention data shape: {attention_data.shape}")
+                return {
+                    "path": first_file,
+                    "attention_shape": list(attention_data.shape),
+                    "finite": bool(np.isfinite(attention_data).all()),
+                    "nonzero": bool(np.any(attention_data != 0)),
+                }
             elif first_file.endswith('.tsv') or first_file.endswith('.txt'):
                 with open(first_file, 'r') as f:
                     lines = f.readlines()
                 logger.info(f"Attention file contains {len(lines)} lines")
                 if lines:
                     logger.info(f"Sample line: {lines[0][:100]}...")
+                return {
+                    "path": first_file,
+                    "line_count": len(lines),
+                }
 
     except Exception as e:
         logger.warning(f"Could not analyze attention file: {str(e)}")
@@ -163,7 +182,7 @@ def generate_summary_report(output_dir, data_dir):
         # Load original sequences
         dev_file = os.path.join(data_dir, "dev.tsv")
         if os.path.exists(dev_file):
-            data = pd.read_csv(dev_file, sep='\t', names=['label', 'sequence'])
+            data = pd.read_csv(dev_file, sep='\t')
             logger.info(f"Processed {len(data)} sequences for visualization")
 
             # Create summary
@@ -211,10 +230,7 @@ def main():
         logger.info("Executing visualization command:")
         logger.info(" ".join(cmd))
 
-        # Run visualization
-        import subprocess
-
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        result = run_command(cmd, cwd=PROJECT_ROOT)
 
         if result.returncode == 0:
             logger.info("Attention visualization completed successfully!")

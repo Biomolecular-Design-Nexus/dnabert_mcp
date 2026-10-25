@@ -25,6 +25,8 @@ import numpy as np
 import pandas as pd
 from pathlib import Path
 
+from usecase_utils import PROJECT_ROOT, python_command, run_command
+
 # Setup logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -85,9 +87,8 @@ def build_command(args):
     """Build the DNABERT prediction command."""
 
     cmd_parts = [
-        "python", "repo/DNABERT/examples/run_finetune.py",
         "--model_type", "dna",
-        f"--tokenizer_name=dna{args.kmer}",
+        "--tokenizer_name", str(Path(args.model_path).resolve()),
         "--model_name_or_path", args.model_path,
         "--task_name", "dnaprom",
         "--do_predict",
@@ -102,7 +103,7 @@ def build_command(args):
     if args.fp16:
         cmd_parts.append("--fp16")
 
-    return cmd_parts
+    return python_command("repo/DNABERT/examples/run_finetune.py", cmd_parts)
 
 def analyze_predictions(output_dir, data_dir):
     """Analyze prediction results."""
@@ -120,17 +121,24 @@ def analyze_predictions(output_dir, data_dir):
         # Load original data for comparison
         dev_file = os.path.join(data_dir, "dev.tsv")
         if os.path.exists(dev_file):
-            data = pd.read_csv(dev_file, sep='\t', names=['label', 'sequence'])
+            data = pd.read_csv(dev_file, sep='\t')
             logger.info(f"Loaded {len(data)} test sequences")
 
-            # Convert predictions to binary labels (assuming threshold 0.5)
-            binary_preds = (predictions[:, 1] > 0.5).astype(int)  # Assuming 2-class problem
-            probabilities = predictions[:, 1]  # Probability of positive class
+            probabilities = np.asarray(predictions)
+            if probabilities.ndim == 2:
+                probabilities = probabilities[:, 1]
+            elif probabilities.ndim != 1:
+                raise ValueError(
+                    "Expected pred_results.npy to be [N] or [N,2], got {}".format(
+                        probabilities.shape
+                    )
+                )
+            binary_preds = (probabilities > 0.5).astype(int)
 
             # Create results dataframe
             results = pd.DataFrame({
-                'sequence': data['sequence'].values[:len(predictions)],
-                'true_label': data['label'].values[:len(predictions)],
+                'sequence': data['sequence'].values[:len(probabilities)],
+                'true_label': data['label'].values[:len(probabilities)],
                 'predicted_label': binary_preds,
                 'prediction_probability': probabilities
             })
@@ -141,7 +149,7 @@ def analyze_predictions(output_dir, data_dir):
             logger.info(f"Detailed results saved to: {results_file}")
 
             # Calculate accuracy
-            if len(data) >= len(predictions):
+            if len(data) >= len(probabilities):
                 accuracy = (results['true_label'] == results['predicted_label']).mean()
                 logger.info(f"Prediction accuracy: {accuracy:.4f}")
 
@@ -176,10 +184,7 @@ def main():
         logger.info("Executing prediction command:")
         logger.info(" ".join(cmd))
 
-        # Run prediction
-        import subprocess
-
-        result = subprocess.run(cmd, capture_output=True, text=True)
+        result = run_command(cmd, cwd=PROJECT_ROOT)
 
         if result.returncode == 0:
             logger.info("Prediction completed successfully!")

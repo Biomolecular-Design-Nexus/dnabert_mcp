@@ -187,6 +187,10 @@ class EmbeddingRunTests(unittest.TestCase):
                 dna_embedding_v2,
                 "load_dnabert_model",
                 return_value=(FakeModel(), FakeTokenizer()),
+            ), mock.patch.object(
+                dna_embedding_v2,
+                "build_provenance",
+                return_value={"mode": "full"},
             ):
                 result = dna_embedding_v2.run_dna_embedding_v2(
                     input_file=input_file,

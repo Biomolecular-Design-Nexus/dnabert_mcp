@@ -24,6 +24,8 @@ import numpy as np
 import pandas as pd
 from pathlib import Path
 
+from usecase_utils import DNABERT_ROOT, PROJECT_ROOT, python_command, run_command
+
 # Setup logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -89,7 +91,7 @@ def create_mutation_file(data_file, output_dir):
 
     try:
         # Read sequences
-        data = pd.read_csv(data_file, sep='\t', names=['label', 'sequence'])
+        data = pd.read_csv(data_file, sep='\t')
         logger.info(f"Loaded {len(data)} sequences for mutation analysis")
 
         # Create mutation file for first few sequences (to avoid overwhelming analysis)
@@ -99,7 +101,7 @@ def create_mutation_file(data_file, output_dir):
         nucleotides = ['A', 'T', 'C', 'G']
 
         for seq_idx in range(max_sequences):
-            sequence = data.iloc[seq_idx]['sequence']
+            sequence = str(data.iloc[seq_idx]['sequence']).replace(" ", "")
             for pos in range(min(20, len(sequence))):  # Limit to first 20 positions
                 original_base = sequence[pos]
                 for new_base in nucleotides:
@@ -128,12 +130,11 @@ def run_mutation_script(args, mut_file):
     os.makedirs(mut_output_dir, exist_ok=True)
 
     # Build mutation command
-    mut_cmd = [
-        "python", "repo/DNABERT/SNP/mutate_seqs.py",
+    mut_cmd = python_command("repo/DNABERT/SNP/mutate_seqs.py", [
         args.data_file,
         mut_output_dir,
         "--k", str(args.kmer)
-    ]
+    ])
 
     if mut_file:
         mut_cmd.extend(["--mut_file", mut_file])
@@ -141,8 +142,7 @@ def run_mutation_script(args, mut_file):
     logger.info("Running sequence mutation:")
     logger.info(" ".join(mut_cmd))
 
-    import subprocess
-    result = subprocess.run(mut_cmd, capture_output=True, text=True)
+    result = run_command(mut_cmd, cwd=DNABERT_ROOT / "SNP")
 
     if result.returncode != 0:
         logger.error("Mutation script failed!")
@@ -163,10 +163,9 @@ def run_mutation_script(args, mut_file):
 def predict_original_sequences(args):
     """Generate predictions for original sequences."""
 
-    pred_cmd = [
-        "python", "repo/DNABERT/examples/run_finetune.py",
+    pred_cmd = python_command("repo/DNABERT/examples/run_finetune.py", [
         "--model_type", "dna",
-        f"--tokenizer_name=dna{args.kmer}",
+        "--tokenizer_name", str(Path(args.model_path).resolve()),
         "--model_name_or_path", args.model_path,
         "--task_name", "dnaprom",
         "--do_predict",
@@ -176,13 +175,12 @@ def predict_original_sequences(args):
         "--output_dir", args.model_path,
         "--predict_dir", os.path.join(args.output_dir, "original_predictions"),
         "--n_process", str(args.n_process)
-    ]
+    ])
 
     logger.info("Generating predictions for original sequences:")
     logger.info(" ".join(pred_cmd))
 
-    import subprocess
-    result = subprocess.run(pred_cmd, capture_output=True, text=True)
+    result = run_command(pred_cmd, cwd=PROJECT_ROOT)
 
     if result.returncode != 0:
         logger.error("Original sequence prediction failed!")
@@ -200,10 +198,9 @@ def predict_original_sequences(args):
 def predict_mutated_sequences(args, mut_output_dir):
     """Generate predictions for mutated sequences."""
 
-    pred_cmd = [
-        "python", "repo/DNABERT/examples/run_finetune.py",
+    pred_cmd = python_command("repo/DNABERT/examples/run_finetune.py", [
         "--model_type", "dna",
-        f"--tokenizer_name=dna{args.kmer}",
+        "--tokenizer_name", str(Path(args.model_path).resolve()),
         "--model_name_or_path", args.model_path,
         "--task_name", "dnaprom",
         "--do_predict",
@@ -213,13 +210,12 @@ def predict_mutated_sequences(args, mut_output_dir):
         "--output_dir", args.model_path,
         "--predict_dir", os.path.join(args.output_dir, "mutated_predictions"),
         "--n_process", str(args.n_process)
-    ]
+    ])
 
     logger.info("Generating predictions for mutated sequences:")
     logger.info(" ".join(pred_cmd))
 
-    import subprocess
-    result = subprocess.run(pred_cmd, capture_output=True, text=True)
+    result = run_command(pred_cmd, cwd=PROJECT_ROOT)
 
     if result.returncode != 0:
         logger.error("Mutated sequence prediction failed!")
@@ -237,20 +233,19 @@ def predict_mutated_sequences(args, mut_output_dir):
 def analyze_variant_effects(args, orig_pred_file, mut_pred_file, mut_output_dir):
     """Analyze the effects of variants on predictions."""
 
-    snp_cmd = [
-        "python", "repo/DNABERT/SNP/SNP.py",
+    snp_cmd = python_command("repo/DNABERT/SNP/SNP.py", [
         "--orig_seq_file", args.data_file,
         "--orig_pred_file", orig_pred_file,
         "--mut_seq_file", os.path.join(mut_output_dir, "dev.tsv"),
         "--mut_pred_file", mut_pred_file,
         "--save_file_dir", args.output_dir
-    ]
+    ])
 
     logger.info("Analyzing variant effects:")
     logger.info(" ".join(snp_cmd))
 
-    import subprocess
-    result = subprocess.run(snp_cmd, capture_output=True, text=True)
+    os.makedirs(args.output_dir, exist_ok=True)
+    result = run_command(snp_cmd, cwd=DNABERT_ROOT / "SNP")
 
     if result.returncode != 0:
         logger.error("SNP analysis failed!")

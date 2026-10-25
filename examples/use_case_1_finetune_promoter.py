@@ -23,6 +23,8 @@ import sys
 import logging
 from pathlib import Path
 
+from usecase_utils import DNABERT_ROOT, PROJECT_ROOT, python_command, run_command
+
 # Setup logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -102,7 +104,11 @@ def validate_inputs(args):
     # Auto-detect config path if not provided
     if not args.config_path:
         # Look for config in the repo
-        repo_config_path = f"repo/DNABERT/src/transformers/dnabert-config/bert-config-{args.kmer}/config.json"
+        repo_config_path = str(
+            DNABERT_ROOT
+            / "src/transformers/dnabert-config/bert-config-{}".format(args.kmer)
+            / "config.json"
+        )
         if os.path.exists(repo_config_path):
             args.config_path = repo_config_path
             logger.info(f"Auto-detected config path: {args.config_path}")
@@ -121,9 +127,8 @@ def build_command(args):
     """Build the DNABERT fine-tuning command."""
 
     cmd_parts = [
-        "python", "repo/DNABERT/examples/run_finetune.py",
         "--model_type", "dna",
-        f"--tokenizer_name=dna{args.kmer}",
+        "--tokenizer_name", str(Path(args.model_path).resolve()),
         "--model_name_or_path", args.model_path,
         "--task_name", "dnaprom",
         "--do_train",
@@ -155,7 +160,7 @@ def build_command(args):
     if args.fp16:
         cmd_parts.append("--fp16")
 
-    return cmd_parts
+    return python_command("repo/DNABERT/examples/run_finetune.py", cmd_parts)
 
 def main():
     args = parse_args()
@@ -176,13 +181,7 @@ def main():
         logger.info("Executing fine-tuning command:")
         logger.info(" ".join(cmd))
 
-        # Import and run the fine-tuning script
-        # Note: This requires the DNABERT environment to be active
-        import subprocess
-
-        # Run with the legacy environment
-        env = os.environ.copy()
-        result = subprocess.run(cmd, env=env, cwd=".", capture_output=True, text=True)
+        result = run_command(cmd, cwd=PROJECT_ROOT)
 
         if result.returncode == 0:
             logger.info("Fine-tuning completed successfully!")
