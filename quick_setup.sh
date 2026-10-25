@@ -45,6 +45,7 @@ git -C repo/DNABERT checkout "$DNABERT_COMMIT"
 DNABERT_PATCHES=(
   "$ROOT/patches/dnabert-usecase-fixes.patch"
   "$ROOT/patches/dnabert-p2-fixes.patch"
+  "$ROOT/patches/dnabert-maxsteps-fix.patch"
 )
 for DNABERT_PATCH in "${DNABERT_PATCHES[@]}"; do
     if git -C repo/DNABERT apply --reverse --check "$DNABERT_PATCH" >/dev/null 2>&1; then

@@ -4,7 +4,7 @@ This directory documents all fixes applied to the DNABERT use case scripts durin
 
 ## Pinned DNABERT patch bundle
 
-`quick_setup.sh` applies two ordered patches after checking out the pinned
+`quick_setup.sh` applies three ordered patches after checking out the pinned
 DNABERT commit:
 
 1. `dnabert-usecase-fixes.patch` fixes the original use-case defects:
@@ -26,6 +26,11 @@ DNABERT commit:
   `--max_steps` continues to override the unused epoch count.
 - `SNP/SNP.py`: serialize `mutations.tsv` without the DataFrame index, producing
   the documented seven-column schema.
+
+3. `dnabert-maxsteps-fix.patch` is a second incremental patch:
+
+- `examples/run_finetune.py`: terminal `--max_steps` comparison is inclusive,
+  so `N` cannot execute an unintended `N+1` optimizer step.
 
 For each patch, `quick_setup.sh` accepts either the clean base (forward apply)
 or an already-applied checkout (reverse check), and rejects an ambiguous or

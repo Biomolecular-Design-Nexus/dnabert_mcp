@@ -109,6 +109,7 @@ class QuickSetupTests(unittest.TestCase):
         self.assertIn("git -C repo/DNABERT apply", commands)
         self.assertIn("dnabert-usecase-fixes.patch", commands)
         self.assertIn("dnabert-p2-fixes.patch", commands)
+        self.assertIn("dnabert-maxsteps-fix.patch", commands)
 
 
 class QuickSetupPatchStateTests(unittest.TestCase):
@@ -172,11 +173,35 @@ class QuickSetupPatchStateTests(unittest.TestCase):
             finetune = (root / "repo/DNABERT/examples/run_finetune.py").read_text()
             snp = (root / "repo/DNABERT/SNP/SNP.py").read_text()
             self.assertIn("args.do_train and args.max_steps <= 0", finetune)
+            self.assertIn("def max_steps_reached", finetune)
             self.assertIn("sep='\\t', index=False", snp)
 
             second, _ = self.run_setup(root)
             self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
-            self.assertEqual(second.stdout.count("already applied"), 2)
+            self.assertEqual(second.stdout.count("already applied"), 3)
+
+    def test_cycle3_two_patch_installation_upgrades_cleanly(self):
+        with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
+            root = Path(tmp)
+            self.prepare_fixture(root)
+            for name in (
+                "dnabert-usecase-fixes.patch",
+                "dnabert-p2-fixes.patch",
+            ):
+                subprocess.run(
+                    [
+                        "git", "-C", str(root / "repo/DNABERT"),
+                        "apply", str(root / "patches" / name),
+                    ],
+                    check=True,
+                )
+            completed, _ = self.run_setup(root)
+            self.assertEqual(
+                completed.returncode, 0, completed.stdout + completed.stderr
+            )
+            finetune = (root / "repo/DNABERT/examples/run_finetune.py").read_text()
+            self.assertIn("def max_steps_reached", finetune)
+            self.assertIn("max_steps_reached(global_step", finetune)
 
     def test_first_patch_only_installation_upgrades_cleanly(self):
         with tempfile.TemporaryDirectory(dir=TEST_TMP) as tmp:
@@ -194,6 +219,7 @@ class QuickSetupPatchStateTests(unittest.TestCase):
             finetune = (root / "repo/DNABERT/examples/run_finetune.py").read_text()
             snp = (root / "repo/DNABERT/SNP/SNP.py").read_text()
             self.assertIn("args.do_train and args.max_steps <= 0", finetune)
+            self.assertIn("def max_steps_reached", finetune)
             self.assertIn("sep='\\t', index=False", snp)
 
 

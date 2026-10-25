@@ -162,6 +162,7 @@ class PatchBundleTests(unittest.TestCase):
         patches = [
             PROJECT_ROOT / "patches/dnabert-usecase-fixes.patch",
             PROJECT_ROOT / "patches/dnabert-p2-fixes.patch",
+            PROJECT_ROOT / "patches/dnabert-maxsteps-fix.patch",
         ]
         setup = (PROJECT_ROOT / "quick_setup.sh").read_text()
         first = setup.index("dnabert-usecase-fixes.patch")
@@ -185,6 +186,7 @@ class PatchBundleTests(unittest.TestCase):
             finetune = (clone / "examples/run_finetune.py").read_text()
             snp = (clone / "SNP/SNP.py").read_text()
             self.assertIn("args.do_train and args.max_steps <= 0", finetune)
+            self.assertIn("def max_steps_reached", finetune)
             self.assertIn(
                 "--num_train_epochs must be a whole number >= 1",
                 finetune,

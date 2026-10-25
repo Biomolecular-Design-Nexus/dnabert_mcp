@@ -1,0 +1,51 @@
+--- a/examples/run_finetune.py
++++ b/examples/run_finetune.py
+@@ -157,6 +157,12 @@
+         logger.info("Deleting older checkpoint [{}] due to args.save_total_limit".format(checkpoint))
+         shutil.rmtree(checkpoint)
+ 
++
++def max_steps_reached(global_step, max_steps):
++    """Return True when the configured total optimization steps are reached."""
++    return max_steps > 0 and global_step >= max_steps
++
++
+ def train(args, train_dataset, model, tokenizer):
+     """ Train the model """
+     if args.local_rank in [-1, 0]:
+@@ -248,6 +254,11 @@
+ 
+     tr_loss, logging_loss = 0.0, 0.0
+     model.zero_grad()
++    if max_steps_reached(global_step, args.max_steps):
++        logger.info("Training already reached max_steps = %d", args.max_steps)
++        if args.local_rank in [-1, 0]:
++            tb_writer.close()
++        return global_step, tr_loss / global_step
+     train_iterator = trange(
+         epochs_trained, int(args.num_train_epochs), desc="Epoch", disable=args.local_rank not in [-1, 0],
+     )
+@@ -261,6 +272,10 @@
+         epoch_iterator = tqdm(train_dataloader, desc="Iteration", disable=args.local_rank not in [-1, 0])
+         for step, batch in enumerate(epoch_iterator):
+ 
++            if max_steps_reached(global_step, args.max_steps):
++                epoch_iterator.close()
++                break
++
+             # Skip past any already trained steps if resuming training
+             if steps_trained_in_current_epoch > 0:
+                 steps_trained_in_current_epoch -= 1
+@@ -364,10 +379,10 @@
+                         torch.save(scheduler.state_dict(), os.path.join(output_dir, "scheduler.pt"))
+                     logger.info("Saving optimizer and scheduler states to %s", output_dir)
+ 
+-            if args.max_steps > 0 and global_step > args.max_steps:
++            if max_steps_reached(global_step, args.max_steps):
+                 epoch_iterator.close()
+                 break
+-        if args.max_steps > 0 and global_step > args.max_steps:
++        if max_steps_reached(global_step, args.max_steps):
+             train_iterator.close()
+             break
+ 

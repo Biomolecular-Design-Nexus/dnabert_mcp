@@ -303,10 +303,15 @@ class VariantAndDependencyTests(unittest.TestCase):
         patches = [
             PROJECT_ROOT / "patches/dnabert-usecase-fixes.patch",
             PROJECT_ROOT / "patches/dnabert-p2-fixes.patch",
+            PROJECT_ROOT / "patches/dnabert-maxsteps-fix.patch",
         ]
         setup = (PROJECT_ROOT / "quick_setup.sh").read_text()
         self.assertIn("git -C repo/DNABERT apply", setup)
-        for name in ("dnabert-usecase-fixes.patch", "dnabert-p2-fixes.patch"):
+        for name in (
+            "dnabert-usecase-fixes.patch",
+            "dnabert-p2-fixes.patch",
+            "dnabert-maxsteps-fix.patch",
+        ):
             self.assertIn(name, setup)
 
         repo = PROJECT_ROOT / "repo/DNABERT"
