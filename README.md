@@ -596,7 +596,7 @@ claude mcp add DNABERT -- $(pwd)/env/bin/python $(pwd)/src/server.py
 
 # Verify with development server
 mamba activate ./env
-fastmcp dev src/server.py
+fastmcp dev --server-spec src/server.py
 ```
 
 **Problem:** Tools not working properly
@@ -711,7 +711,7 @@ python tests/test_sync_tool.py
 ```bash
 # Run MCP server in development mode
 mamba activate ./env
-fastmcp dev src/server.py
+fastmcp dev --server-spec src/server.py
 
 # Server will start on http://localhost:6277 with MCP inspector
 ```
