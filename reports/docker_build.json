@@ -1,0 +1,21 @@
+{
+  "mcp_name": "dnabert_mcp",
+  "image": "dnabert_mcp:latest",
+  "image_size": "9.19GB",
+  "gpu": true,
+  "docker_args": ["--gpus", "all", "--ipc=host"],
+  "docker_volumes": [],
+  "weights_baked": ["/app/examples/models/dnabert-6-real/{config.json,pytorch_model.bin,vocab.txt,special_tokens_map.json,tokenizer_config.json} (HF zhihan1996/DNA_bert_6; pytorch_model.bin sha256 e1688c3a3f881daff02a42b487e04612c4ec9ef33f1f02fa5f4e67d7b9865ca9)"],
+  "smoke_test": {"initialize": "pass", "tools_list": 20,
+                 "sync_call": {"tool": "extract_dna_embeddings", "result": "pass",
+                               "evidence": "dev.tsv on cuda: {\"status\": \"success\", \"embeddings_shape\": [1000, 768], \"num_sequences\": 1000} (embeddings mean 0.0022, std 1.01; BertModel.from_pretrained: 0 missing / 0 unexpected keys)"},
+                 "async_job": {"tool": "submit_dna_embeddings", "result": "pass"}},
+  "known_issues": [
+    "generate_dna_sequences, predict_variant_effects and score_sequences (and the matching submit_* tools that wrap Evo2-style scripts) are placeholders that return 'not yet implemented'; only the embedding tools are functional.",
+    "scripts/dna_sequence_embedding.py and scripts/dna_embedding_v2.py print progress ('Using device: cuda', 'Loaded 1000 sequences ...') to stdout; the sync tools run in-process, so about 18 non-JSON lines per call land on MCP stdout (clients skip them).",
+    "Async jobs write to /app/jobs/<id>/output inside the container unless an output path is given, so results are lost when the --rm container exits.",
+    "examples/models/ (the weights) is gitignored, so the image downloads them from Hugging Face instead of COPYing them. The image uses one py3.10 env (torch 2.0.1+cu118, tokenizers 0.13.3 instead of the 0.5.0 pinned by the DNABERT-bundled transformers 2.5 fork, which has no py3.10 wheel; the API it uses is still there). /app/env_py36 is a symlink to it for the job manager's `mamba run -p ./env_py36`.",
+    "Locally the server env (env/) has no torch, so the in-process embedding tools only work in the image."
+  ],
+  "status": "success"
+}
